@@ -1,118 +1,132 @@
-# Long Way Home
+Long Way Home
 
-Бесконечная процедурная поездка в духе [slowroads.io](https://slowroads.io): случайная дорога, которая никогда не зацикливается, три сменяемые сцены, живой трафик, спокойное вождение и минималистичный интерфейс. С версии 0.4 — онлайн-заезды до 4 игроков по коду лобби, с версии 0.5 — разные типы дорог (шоссе, двухполосная, разбитая), обгоны и столкновения в трафике, переработанные машины и салон, а также переподключение при потере связи.
+An endless procedural driving experience: a random road that never loops, three switchable scenes, live traffic, calm driving and a minimalist interface. Since version 0.4 the game supports online drives for up to 4 players by lobby code. Since version 0.5 it has different road types (highway, two-lane road, broken road), overtaking and traffic collisions, reworked cars and cockpit, and reconnection after a connection loss.
+How to run the game
 
-## Как запустить игру
+The game is built from ES modules and runs through a local server located in the same folder. Opening index.html by double-clicking will not work: the browser will show a hint and will not start the game. Online mode also needs server.mjs; a generic static file server will not replace it.
 
-Игра собрана из ES-модулей и работает через локальный сервер, который лежит в этой же папке. **Просто открыть `index.html` двойным кликом нельзя** — браузер покажет подсказку и не запустит игру. Онлайн-режиму тоже нужен именно `server.mjs` (обычный `python -m http.server` его не заменит).
+The simplest way (Windows):
 
-**Самый простой способ (Windows):**
+    Install Node.js (LTS version) if you do not have it yet.
 
-1. Установите [Node.js](https://nodejs.org/) (LTS-версия), если его ещё нет.
-2. Дважды кликните по файлу **`start-game.cmd`** в папке игры.
-3. Откроется чёрное окно с надписью «LONG WAY HOME — сервер запущен», а в браузере — игра (`http://localhost:5173/`).
-   Если браузер не открылся сам — скопируйте адрес `http://localhost:5173/` из чёрного окна в адресную строку браузера.
-4. **Не закрывайте чёрное окно, пока играете** — это сервер. Чтобы остановить игру, закройте окно или нажмите в нём `Ctrl+C`.
+    Double-click start-game.cmd in the game folder.
 
-**Вручную (Windows / macOS / Linux), из папки игры:**
+    A black window will open with the message "LONG WAY HOME server started", and the game will open in your browser at http://localhost:5173/.
+    If the browser does not open by itself, copy the address http://localhost:5173/ from the black window into the browser address bar.
 
-```bash
-node server.mjs            # запустит сервер и откроет браузер
-node server.mjs 5173       # свой порт (по умолчанию 5173)
-node server.mjs --no-open  # не открывать браузер автоматически
-```
+    Do not close the black window while playing: it is the server. To stop the game, close the window or press Ctrl+C in it.
 
-Если порт 5173 занят (например, другим сервером), скрипт сам возьмёт следующий свободный и напишет адрес в окне.
+Manually (Windows / macOS / Linux), from the game folder:
+bash
 
-Интернет для одиночной игры не нужен: Three.js (r160) лежит локально в `vendor/`. Node-зависимостей тоже нет — достаточно стандартной библиотеки Node.js.
+node server.mjs            # starts the server and opens the browser
+node server.mjs 5173       # custom port (default is 5173)
+node server.mjs --no-open  # do not open the browser automatically
 
-## Управление
+If port 5173 is busy, for example because of another server, the script will pick the next free port and print the address in the window.
 
-| Клавиша | Действие |
-| --- | --- |
-| `W` / `↑` | газ |
-| `S` / `↓` | тормоз / задний ход |
-| `A` `D` / `←` `→` | руль |
-| `Пробел` | ручник (занос) |
-| `C` | переключить вид: погоня ↔ из салона |
-| Зажать **ЛКМ** и вести мышью | осмотреться (камера погони облетает машину, в салоне — поворот головы). Отпустить — плавно возвращается назад |
-| `R` | вернуть машину на дорогу |
-| `Esc` | пауза / продолжить / закрыть настройки или окно онлайна |
+Internet access is not needed for single-player play: the 3D library is bundled locally in vendor/. There are no Node dependencies either; the standard Node.js library is enough.
+Controls
+Key	Action
+W / Up	throttle
+S / Down	brake / reverse
+A D / Left Right	steering
+Space	handbrake (drift)
+C	switch view: chase view or cockpit view
+Hold left mouse button and move the mouse	look around (the chase camera orbits the car, in the cockpit you turn your head). Release to return smoothly
+R	put the car back on the road
+Esc	pause / resume / close settings or the online window
+Online drive (up to 4 players)
 
-## Онлайн-заезд (до 4 игроков)
+Online mode works through the same server.mjs; no separate servers or accounts are needed.
 
-Онлайн работает через тот же самый `server.mjs` — никаких отдельных серверов и аккаунтов не нужно.
+    Start the game through start-game.cmd and press "JOIN" in the menu.
 
-1. Запустите игру через `start-game.cmd` и нажмите в меню **«ПРИСОЕДИНИТЬСЯ»**.
-2. Введите имя и нажмите **«СОЗДАТЬ ЛОББИ»** — появится код из 4 символов (например, `K7MX`). Нажмите «СКОПИРОВАТЬ КОД» и отправьте его друзьям.
-3. Друг открывает игру у себя и тоже нажимает **«ПРИСОЕДИНИТЬСЯ»**, вводит имя, код в поле «КОД» и жмёт **«ВОЙТИ»**. Можно сразу дать другу ссылку вида `http://192.168.0.210:5173/?join=K7MX` — по ней окно онлайна откроется с уже подставленным кодом.
-4. Когда все собрались, **хост** (тот, кто создал лобби) нажимает **«НАЧАТЬ ЗАЕЗД»** — заезд стартует одновременно у всех. Игроки, зашедшие позже, автоматически попадают в уже идущий заезд.
+    Enter a name and press "CREATE LOBBY". A 4-character code will appear, for example K7MX. Press "COPY CODE" and send it to your friends.
 
-Что синхронизируется и кто что выбирает:
+    Your friend opens the game and also presses "JOIN", enters a name, enters the code in the "CODE" field and presses "ENTER". You can also give your friend a link like http://192.168.0.210:5173/?join=K7MX; the online window will open with the code already filled in.
 
-- **Сцена и погода, плотность трафика** — в онлайне их выбирает **только хост лобби**: прямо в окне лобби или в настройках на паузе (кнопки у остальных игроков заблокированы, рядом подсказка «выбирает хост»). Выбор хранится на сервере и применяется у всех участников одинаково — и в лобби, и в уже идущем заезде.
-- **Дорога** — у всех участников одинаковый случайный сид, а значит одинаковые повороты, подъёмы, типы участков (шоссе / двухполосная / разбитая), фонари и разметка.
-- **Трафик** — общий список машин, который считает сервер по тому же сиду и тому же плану дороги (одинаковые машины, полосы, обгоны, скорость и позиции). Личные настройки темы и плотности трафика в онлайне не действуют — только выбор хоста.
-- **Игроки** — каждый едет на своей машине своего цвета (оранжевый, синий, зелёный, жёлтый), позиции и поворот руля клиент отправляет 20 раз в секунду, сервер пересылает их остальным 10 раз в секунду, а машины на экране плавно догоняют присланные координаты. Ники видны в лобби, в HUD отображается «ОНЛАЙН · КОД … · N ИГРОКОВ».
+    When everyone is ready, the host (the player who created the lobby) presses "START DRIVE". The drive starts at the same time for all players. Players who join later automatically enter the drive already in progress.
 
-**Если пропал интернет или сервер выключился:** симуляция замирает, на весь экран появляется окно **«СВЯЗЬ ПОТЕРЯНА · ПЕРЕПОДКЛЮЧЕНИЕ…»** с большим обратным отсчётом от 15 секунд. Клиент каждую секунду пытается заново подключиться к серверу и войти в своё лобби по коду. Если связь вернулась — вы возвращаетесь в лобби или прямо в идущий заезд с того же места. Если за 15 секунд восстановить связь не удалось — игра выходит в меню. Пустое лобби живёт на сервере ещё 30 секунд, чтобы успеть переподключиться; если ушёл хост, лобби остаётся у следующего игрока, и он может начать заезд.
+What is synchronized and who chooses what:
 
-**Чтобы играть с другом не в одной квартире/по Wi-Fi:**
+    Scene and weather, traffic density: in online mode only the lobby host chooses these, either in the lobby window or in the pause settings. The buttons of other players are disabled, with a "chosen by host" hint next to them. The choice is stored on the server and applied identically for all participants, both in the lobby and in an ongoing drive.
 
-- **В одной локальной сети (Wi-Fi/кабель):** просто дайте другу адрес, который сервер напечатал в окне («Другу в той же сети: `http://192.168.x.x:5173/`»), или ссылку из лобби. На компьютере с сервером Windows может спросить разрешение брандмауэра — разрешите доступ для частных сетей.
-- **Через интернет:** игра идёт с вашего компьютера, поэтому нужно, чтобы друг мог до него достучаться: пробросьте порт 5173 на роутере (или используйте туннель вроде Cloudflare Tunnel / ngrok, направив его на `http://localhost:5173`), либо разместите папку игры на машине с Node.js в интернете и запустите там `node server.mjs`. Отдельная база данных не нужна — лобби живут в памяти сервера, пока он запущен.
+    Road: all participants have the same random seed, so they get the same turns, climbs, road section types (highway / two-lane / broken), lamps and markings.
 
-## Что в игре
+    Traffic: a shared list of cars calculated by the server from the same seed and the same road plan. The cars, lanes, overtakes, speed and positions are the same. Personal theme and traffic density settings do not apply in online mode; only the host's choice applies.
 
-- **Бесконечная дорога** генерируется по узлам с шагом 4 м: плавные случайные повороты, подъёмы и спуски, без зацикливания. Мир строится чанками по 80 м впереди и выгружается позади. Дорога генерируется из сида, поэтому в онлайне она одинаковая у всех.
-- **Разнообразие дорог** — трасса состоит из сменяющих друг друга участков: **шоссе** (по две полосы в каждую сторону, двойная сплошная), **двухполосная дорога** (по одной полосе в каждую сторону, прерывистая осевая) и **разбитая дорога** (трещины, заплатки, ямы, рваные края, стёртая клочьями разметка). Ширина асфальта плавно меняется на стыках, разметка — это ленты, которые повторяют все изгибы дороги и всегда лежат на асфальте.
-- **Три сцены** (переключаются в настройках, в онлайне — хостом): «Зима · Ночь» (снегопад, фонари, звёзды), «Закат · Поля» (золотой час, осенние ели), «Туман · Утро» (морось, туман, зелёные поля).
-- **Трафик** в обеих направлениях: попутные и встречные машины, соблюдение дистанции, появление из тумана. Машины умеют **обгонять** более медленных соседей: на шоссе — по соседней полосе, на узкой дороге — по встречной (с проверкой встречных и возвратом в свою полосу). **Столкновения всегда включены:** удар с машиной трафика отбрасывает вашу машину по минимальному проникновению, гасит скорость и даёт короткую неуязвимость (без тряски камеры — только короткая вспышка); машины трафика тоже расталкиваются и тормозят при столкновениях.
-- **Обочина и поля:** за асфальтом нет никакого сугроба-стены и ограничения скорости — можно съехать в поле и ехать по нему сколько угодно (рельеф тянется на 1600 м в каждую сторону от дороги). На траве и снегу машина просто едет чуть тяжелее: газ работает, скорость не обрезается, машина не останавливается. `R` возвращает на дорогу.
-- **Камера погони с фиксированной дистанцией**: позиция камеры считается от машины в её системе координат, поэтому при любой скорости дистанция (8.4 м), высота (3.05 м) и угол обзора (62°) не меняются — камера не «отъезжает» на разгоне. Тряски камеры нет.
-- **Вид из салона** (`C`): переработанный салон — двухцветная передняя панель с хромированной и янтарной отделкой, живые приборы (спидометр, тахометр, передачи, дистанция и время обновляются на ходу), экран мультимедиа с картой и плеером, трёхспицевое руль с меткой «верх» и вращением от поворота колёс, передние стойки, потолок с плафоном и козырьками, дверные карты с динамиками и мягкой янтарной подсветкой, салонное зеркало. Камера закреплена в салоне (обзор 66°), кузов не мигает при неуязвимости.
-- **Машины** перерисованы: три типа кузова (седан, хэтчбек, универсал) с решёткой радиатора, фарами, бамперами, зеркалами, колёсными арками, стёклами и хромом. Статичные детали слиты по материалам — трафик рисуется заметно быстрее.
-- **Осмотр зажатой ЛКМ**: в погоне камера облетает машину по кругу, не меняя дистанцию; в салоне — поворот головы вбок и немного вверх/вниз. На паузе и в меню не работает.
-- **Настройки** сохраняются в `localStorage` (`lwh.settings.v4`, старые настройки `v3` подхватываются): сцена и погода, камера (погоня / из салона), чувствительность руля, плотность трафика, частицы в воздухе. В онлайн-лобби и онлайн-заезде сцена и плотность трафика выбираются только хостом.
-- **Производительность**: ограничение pixel ratio до 1.5 с адаптивным снижением при просадках FPS, инстансинг фонарей и елей, слияние геометрии машин, меньше частиц, тени только от машины игрока, переработанная разметка-ленты вместо множества квадов.
-- **Меню**: «НАЧАТЬ ПОЕЗДКУ» (одиночный заезд), «ПРИСОЕДИНИТЬСЯ» (онлайн-лобби), «НАСТРОЙКИ».
+    Players: each player drives their own car in their own color (orange, blue, green, yellow). The client sends positions and steering angle 20 times per second, the server forwards them to other players 10 times per second, and cars on screen smoothly catch up with the received coordinates. Nicknames are visible in the lobby, and the HUD shows "ONLINE · CODE ... · N PLAYERS".
 
-## Архитектура
+If the internet drops or the server shuts down: the simulation freezes and a full-screen window appears: "CONNECTION LOST · RECONNECTING..." with a large 15-second countdown. The client tries to reconnect to the server every second and re-enter its lobby by code. If the connection returns, you go back to the lobby or directly to the ongoing drive from the same place. If the connection is not restored within 15 seconds, the game returns to the menu. An empty lobby lives on the server for another 30 seconds so players can reconnect. If the host leaves, the lobby remains with the next player, and that player can start the drive.
 
-```
-index.html                  разметка и стили интерфейса, importmap, точка входа
-start-game.cmd              запуск сервера и браузера в один клик (Windows)
-server.mjs                  HTTP-статика + WebSocket-лобби (/ws) + общий трафик, без зависимостей
-package.json                "type": "module" (нужен Node для импорта js-модулей в server.mjs)
-vendor/                     локальные Three.js r160 и BufferGeometryUtils
+To play with a friend outside one apartment or Wi-Fi network:
+
+    On the same local network (Wi-Fi or cable): just give your friend the address printed by the server in its window ("Friend on the same network: http://192.168.x.x:5173/") or the link from the lobby. On the computer running the server, Windows may ask for firewall permission; allow access for private networks.
+
+    Over the internet: the game runs from your computer, so your friend must be able to reach it. Forward port 5173 on your router, or use a tunnel service that forwards to http://localhost:5173, or place the game folder on a machine with Node.js on the internet and run node server.mjs there. No separate database is needed; lobbies live in server memory while the server is running.
+
+What is in the game
+
+    Endless road generated from nodes with a 4 m step: smooth random turns, climbs and descents, without looping. The world is built in chunks 80 m ahead and unloaded behind. The road is generated from a seed, so in online mode it is the same for everyone.
+
+    Road variety: the route consists of alternating sections: highway (two lanes in each direction, double solid line), two-lane road (one lane in each direction, broken center line) and broken road (cracks, patches, potholes, ragged edges, worn-out patches of markings). The asphalt width changes smoothly at junctions, and markings are ribbons that follow all road bends and always lie on the asphalt.
+
+    Three scenes (switched in settings; in online mode by the host): "Winter · Night" (snowfall, lamps, stars), "Sunset · Fields" (golden hour, autumn spruces), "Fog · Morning" (drizzle, fog, green fields).
+
+    Traffic in both directions: cars going the same way and oncoming cars, distance keeping, appearing out of the fog. Cars can overtake slower neighbors: on the highway in the adjacent lane, on a narrow road in the oncoming lane (with oncoming traffic checks and a return to their own lane). Collisions are always enabled: hitting a traffic car pushes your car away by the minimum penetration, kills speed and gives a short invulnerability period (no camera shake, only a short flash). Traffic cars also push each other apart and brake during collisions.
+
+    Shoulder and fields: beyond the asphalt there is no snow wall and no speed limit. You can drive into the field and keep driving there as long as you like; the terrain extends 1600 m in each direction from the road. On grass and snow the car simply drives a little heavier: throttle works, speed is not cut off, and the car does not stop. R puts you back on the road.
+
+    Chase camera with fixed distance: the camera position is calculated from the car in its coordinate system, so at any speed the distance (8.4 m), height (3.05 m) and field of view (62°) do not change. The camera does not pull away during acceleration. There is no camera shake.
+
+    Cockpit view (C): reworked interior with a two-tone dashboard with chrome and amber trim, live gauges (speedometer, tachometer, gears, distance and time update while driving), a media screen with map and player, a three-spoke steering wheel with a top marker and rotation from wheel steering, front pillars, ceiling with dome light and sun visors, door cards with speakers and soft amber lighting, and a rearview mirror. The camera is fixed in the cockpit (66° field of view), and the body does not blink during invulnerability.
+
+    Cars are redrawn: three body types (sedan, hatchback, wagon) with grille, headlights, bumpers, mirrors, wheel arches, glass and chrome. Static parts are merged by material, so traffic renders noticeably faster.
+
+    Look around by holding the left mouse button: in chase view the camera orbits the car without changing distance; in the cockpit you turn your head sideways and slightly up or down. It does not work while paused or in the menu.
+
+    Settings are saved in localStorage (lwh.settings.v4; old v3 settings are picked up): scene and weather, camera (chase / cockpit), steering sensitivity, traffic density, air particles. In the online lobby and online drive, scene and traffic density are chosen only by the host.
+
+    Performance: pixel ratio capped at 1.5 with adaptive reduction when FPS drops, instancing for lamps and spruces, merged car geometry, fewer particles, shadows only from the player's car, and reworked ribbon markings instead of many quads.
+
+    Menu: "START DRIVE" (single-player drive), "JOIN" (online lobby), "SETTINGS".
+
+Architecture
+text
+
+index.html                  interface markup and styles, importmap, entry point
+start-game.cmd              one-click server and browser launch (Windows)
+server.mjs                  HTTP static files + WebSocket lobby (/ws) + shared traffic, no dependencies
+package.json                "type": "module" (needed for Node to import js modules in server.mjs)
+vendor/                     bundled 3D library and geometry utilities
 js/
-  main.js                   bootstrap: создаёт Game и запускает цикл
-  config.js                 константы (настройки, дорога, игрок, онлайн)
-  themes.js                 описания сцен: небо, туман, свет, палитра, частицы, рельеф
+  main.js                   bootstrap: creates Game and starts the loop
+  config.js                 constants (settings, road, player, online)
+  themes.js                 scene descriptions: sky, fog, light, palette, particles, terrain
   core/
-    utils.js                clamp / lerp / smoothstep / ГПСЧ mulberry32 / углы
-    settings.js             SettingsStore: валидация и localStorage
-    input.js                Input: клавиатура, разовые действия (Esc, R, C)
-    mouseLook.js            MouseLook: обзор зажатой ЛКМ с плавным возвратом
-    textures.js             процедурные canvas-текстуры (асфальт, блики, снежинки, шкалы, экран медиа)
+    utils.js                clamp / lerp / smoothstep / mulberry32 PRNG / angles
+    settings.js             SettingsStore: validation and localStorage
+    input.js                Input: keyboard, one-shot actions (Esc, R, C)
+    mouseLook.js            MouseLook: hold-LMB look with smooth return
+    textures.js             procedural canvas textures (asphalt, highlights, snowflakes, gauges, media screen)
   world/
-    roadPath.js             RoadPath: генерация осевой линии по сиду, поиск позиции на дороге
-    roadPlan.js             RoadPlan: участки дороги (шоссе / двухполосная / разбитая), ширина и полосы
-    terrain.js              рельеф и высота земли вокруг трассы (до 1600 м от оси)
-    trees.js                геометрия елей (merge) для инстансинга
-    chunkBuilder.js         сборка чанка: асфальт (обычный и разбитый), рельеф, разметка-ленты, фонари (инстансы), ели
-    world.js                World: потоковая загрузка/выгрузка чанков
-    environment.js          Environment: небо, светила, свет, пул ламп, частицы, материалы
-    trafficSim.js           TrafficSim: чистая детерминированная симуляция трафика (клиент и сервер): полосы, обгоны, столкновения
-    traffic.js              Traffic: локальный трафик (через TrafficSim) и онлайн-режим по снапшотам сервера
+    roadPath.js             RoadPath: centerline generation from a seed, road position lookup
+    roadPlan.js             RoadPlan: road sections (highway / two-lane / broken), width and lanes
+    terrain.js              terrain and ground height around the route (up to 1600 m from the axis)
+    trees.js                spruce geometry (merge) for instancing
+    chunkBuilder.js         chunk assembly: asphalt (normal and broken), terrain, ribbon markings, lamps (instances), spruces
+    world.js                World: streaming chunk load and unload
+    environment.js          Environment: sky, lights, light, lamp pool, particles, materials
+    trafficSim.js           TrafficSim: pure deterministic traffic simulation (client and server): lanes, overtakes, collisions
+    traffic.js              Traffic: local traffic (through TrafficSim) and online mode from server snapshots
   online/
-    onlineClient.js         OnlineClient: WebSocket-клиент лобби (создать / войти / переподключиться / настройки хоста / покинуть)
+    onlineClient.js         OnlineClient: WebSocket lobby client (create / join / reconnect / host settings / leave)
   game/
-    carModel.js             процедурные модели машин (3 кузова), салон игрока, живые приборы, смена цвета
-    player.js               Player: аркадная физика, поля без барьеров, столкновения с трафиком, визуал
-    cameraRig.js            CameraRig: камера погони, вид из салона, камера меню (без тряски)
-    remotePlayers.js        RemotePlayers: машины других игроков с интерполяцией
-    game.js                 Game: состояния, HUD, настройки, онлайн-UI, переподключение и главный цикл
-```
+    carModel.js             procedural car models (3 bodies), player cockpit, live gauges, color change
+    player.js               Player: arcade physics, fields without barriers, traffic collisions, visuals
+    cameraRig.js            CameraRig: chase camera, cockpit view, menu camera (no shake)
+    remotePlayers.js        RemotePlayers: other players' cars with interpolation
+    game.js                 Game: states, HUD, settings, online UI, reconnection and main loop
 
-Поток данных: `Game` владеет состоянием (`menu` / `playing` / `paused`) и в каждом кадре обновляет `Player`, `Traffic`, `RemotePlayers`, `World`, `Environment` и `CameraRig`. `RoadPath` — единственный источник геометрии трассы; `RoadPlan` задаёт типы и ширину участков (одинаково на клиенте и сервере), `World` и `ChunkBuilder` только читают её узлы. В онлайне сервер держит комнаты `{код, сид, тема, трафик, участники, TrafficSim}`: тикает симуляцию 20 раз в секунду, рассылает снапшоты трафика и позиции игроков 10 раз в секунду, принимает смену темы/трафика только от хоста, а клиенты лишь экстраполируют движение машин между снапшотами. При обрыве связи клиент показывает полноэкранный отсчёт 15 секунд и пытается переподключиться к лобби по коду.
+Data flow: Game owns the state (menu / playing / paused) and updates Player, Traffic, RemotePlayers, World, Environment and CameraRig every frame. RoadPath is the only source of route geometry; RoadPlan defines section types and width (the same on client and server), and World and ChunkBuilder only read its nodes. In online mode the server holds rooms {code, seed, theme, traffic, participants, TrafficSim}: it ticks the simulation 20 times per second, sends traffic snapshots and player positions 10 times per second, accepts theme and traffic changes only from the host, and clients only extrapolate car movement between snapshots. On connection loss the client shows a full-screen 15-second countdown and tries to reconnect to the lobby by code.
