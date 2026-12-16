@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Long Way Home</title>
+<link rel="icon" href="data:,">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  /* предупреждение при открытии index.html напрямую через file:// */
+  #fileWarn {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1.2rem; padding: 2rem; text-align: center;
+    background: rgba(6,8,11,0.96);
+  }
+  #fileWarn p { max-width: 560px; font-size: 0.82rem; line-height: 1.9; letter-spacing: 0.06em; color: #b6ae9d; }
+  #fileWarn code, #fileWarn b { color: #e8d5b0; }
+  html, body { height: 100%; overflow: hidden; background: #07090c; font-family: 'Courier New', monospace; color: #e8e2d4; -webkit-user-select: none; user-select: none; }
+  button { font-family: inherit; }
+
+  #scene { position: fixed; inset: 0; z-index: 0; }
+  #scene canvas { display: block; }
+  body.can-look #scene canvas { cursor: grab; }
+  body.can-look.looking #scene canvas { cursor: grabbing; }
+  #vignette {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 50%, transparent 42%, rgba(7,9,12,0.78) 100%),
+      linear-gradient(180deg, rgba(7,9,12,0.52) 0%, rgba(7,9,12,0.1) 20%, transparent 34%, transparent 70%, rgba(7,9,12,0.6) 100%);
+  }
+  #ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+
+  /* ---------- Menu ---------- */
+  #menu {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: center;
+    padding-left: 12vw; pointer-events: none;
+    background: linear-gradient(90deg, rgba(5,7,10,0.8) 0%, rgba(5,7,10,0.55) 24%, rgba(5,7,10,0.14) 48%, rgba(5,7,10,0) 66%);
+    transition: opacity 0.45s ease, visibility 0.45s;
+  }
+  #menu > * { pointer-events: auto; }
+  h1 {
+    font-size: 2.2rem; font-weight: 400; letter-spacing: 0.35em;
+    color: #e8e2d4; margin-bottom: 0.4rem;
+    text-shadow: 0 2px 30px rgba(0,0,0,0.85);
+  }
+  .line { width: 180px; height: 1px; background: rgba(200,160,100,0.5); margin-bottom: 2.5rem; box-shadow: 0 0 12px rgba(200,160,100,0.3); pointer-events: none; }
+  .line.small { width: 110px; margin-bottom: 1.6rem; }
+  .menu-items { display: flex; flex-direction: column; gap: 0.9rem; align-items: flex-start; }
+  .item {
+    background: none; border: none; color: #8a8578;
+    font-size: 1rem; letter-spacing: 0.2em; text-align: left; cursor: pointer;
+    padding: 0.3rem 0; transition: color 0.2s, transform 0.2s;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.9);
+  }
+  .item::before { content: '› '; opacity: 0; transition: opacity 0.2s, margin 0.2s; margin-left: -14px; }
+  .item:not(:disabled):hover, .item:not(:disabled):focus-visible { color: #e8d5b0; transform: translateX(14px); outline: none; }
+  .item:not(:disabled):hover::before, .item:not(:disabled):focus-visible::before { opacity: 1; }
+  .item.primary { color: #d4c4a0; }
+  .item.primary:not(:disabled):hover { color: #fff; }
+  .item:disabled { color: #4b473f; cursor: not-allowed; opacity: 0.65; transform: none !important; }
+  .item:disabled::before { display: none; }
+  .tag {
+    font-size: 0.6rem; letter-spacing: 0.14em; color: #6f6047;
+    border: 1px solid rgba(200,160,100,0.25); padding: 0.1rem 0.4rem;
+    margin-left: 0.5rem; vertical-align: middle; white-space: nowrap;
+  }
+  .menu-note { margin-top: 2.2rem; font-size: 0.66rem; letter-spacing: 0.22em; color: #55514a; text-transform: uppercase; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: absolute; inset: 0; pointer-events: none;
+    transition: opacity 0.4s ease, visibility 0.4s;
+  }
+  .hud-top { position: absolute; top: 1.7rem; left: 2.2rem; right: 2.2rem; display: flex; justify-content: space-between; }
+  .hud-right { text-align: right; }
+  .hud-label { font-size: 0.62rem; letter-spacing: 0.28em; color: #c9c1ae; margin-bottom: 0.25rem; text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 16px rgba(0,0,0,0.75); }
+  .hud-val { font-size: 1.25rem; letter-spacing: 0.12em; color: #fbf5e8; text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 18px rgba(0,0,0,0.75); }
+  .hud-speed {
+    position: absolute; right: 2.2rem; bottom: 2.1rem; text-align: right;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.95), 0 0 26px rgba(0,0,0,0.8);
+  }
+  #hudSpeed { font-size: 3.4rem; letter-spacing: 0.06em; color: #f4ecdc; line-height: 1; }
+  .hud-unit { display: block; font-size: 0.68rem; letter-spacing: 0.3em; color: #b3a78e; margin-top: 0.35rem; }
+  .hud-hint {
+    position: absolute; left: 2.2rem; bottom: 2.1rem;
+    font-size: 0.62rem; letter-spacing: 0.14em; color: #b3aa99; line-height: 1.8;
+    max-width: 46vw; text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.75);
+  }
+  .hud-radio { position: absolute; left: 2.2rem; top: 5.4rem; font-size: 0.6rem; letter-spacing: 0.24em; color: #b8a47e; text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.75); }
+  .hud-online {
+    position: absolute; left: 50%; top: 1.7rem; transform: translateX(-50%);
+    font-size: 0.62rem; letter-spacing: 0.22em; color: #e8d5b0;
+    padding: 0.35rem 0.8rem; border: 1px solid rgba(200,160,100,0.3);
+    background: rgba(9,11,15,0.55); text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+    white-space: nowrap;
+  }
+  .pause-online { margin-top: -0.7rem; margin-bottom: 1.4rem; font-size: 0.62rem; letter-spacing: 0.22em; color: #b8a47e; }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(4,6,9,0.58); backdrop-filter: blur(3px);
+    pointer-events: auto;
+    transition: opacity 0.3s ease, visibility 0.3s;
+  }
+  .panel {
+    padding: 2.1rem 2.5rem 2.3rem; min-width: 330px;
+    background: rgba(9,11,15,0.86);
+    border: 1px solid rgba(200,160,100,0.18);
+    box-shadow: 0 20px 80px rgba(0,0,0,0.6);
+  }
+  .panel.wide { min-width: 520px; max-width: 94vw; max-height: 94vh; overflow-y: auto; padding: 1.7rem 2.3rem 1.7rem; }
+  .panel.wide h2 { font-size: 1.15rem; }
+  .panel.wide .line.small { margin-bottom: 1.15rem; }
+  h2 { font-size: 1.25rem; font-weight: 400; letter-spacing: 0.35em; color: #e8e2d4; }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 1.2rem;
+    padding: 0.75rem 0; border-bottom: 1px solid rgba(200,160,100,0.08);
+    font-size: 0.8rem; letter-spacing: 0.12em; color: #b6ae9d;
+  }
+  .setting-row input[type="range"] { flex: 1; accent-color: #c8a060; max-width: 170px; }
+  .setting-row output { width: 2.6rem; text-align: right; color: #e8d5b0; font-size: 0.78rem; }
+  .seg { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
+  .seg button, .toggle {
+    background: none; border: 1px solid rgba(200,160,100,0.22); color: #8a8578;
+    font-size: 0.68rem; letter-spacing: 0.14em; padding: 0.3rem 0.55rem; cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+  .seg button:hover, .toggle:hover { color: #e8d5b0; border-color: rgba(200,160,100,0.5); }
+  .seg button.on, .toggle.on { color: #14110c; background: #c8a060; border-color: #c8a060; }
+  .seg button:disabled { opacity: 0.42; cursor: not-allowed; }
+  .seg button:disabled:hover { color: #8a8578; border-color: rgba(200,160,100,0.22); background: none; }
+  .seg button.on:disabled { color: #14110c; background: #a8874f; border-color: #a8874f; opacity: 0.55; }
+  .toggle { min-width: 62px; text-transform: uppercase; }
+  #settingsOnlineNote { display: block; margin-top: 0.95rem; font-size: 0.62rem; line-height: 1.8; letter-spacing: 0.14em; color: #c8a060; text-transform: uppercase; }
+
+  /* ---------- Online ---------- */
+  .text-input {
+    background: rgba(5,7,10,0.7); border: 1px solid rgba(200,160,100,0.25);
+    color: #f0e6d2; font-family: inherit; font-size: 0.82rem; letter-spacing: 0.1em;
+    padding: 0.45rem 0.65rem; outline: none; min-width: 0; user-select: text; -webkit-user-select: text;
+  }
+  .text-input:focus { border-color: rgba(200,160,100,0.7); box-shadow: 0 0 0 2px rgba(200,160,100,0.12); }
+  .text-input::placeholder { color: #5e594f; }
+  .btn-amber, .btn-outline {
+    font-family: inherit; font-size: 0.72rem; letter-spacing: 0.2em; padding: 0.62rem 1.15rem;
+    cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
+  }
+  .btn-amber { background: #c8a060; border: 1px solid #c8a060; color: #14110c; }
+  .btn-amber:hover:not(:disabled) { background: #e2bc7e; border-color: #e2bc7e; }
+  .btn-amber:disabled { opacity: 0.38; cursor: default; }
+  .btn-outline { background: none; border: 1px solid rgba(200,160,100,0.35); color: #cbbd9e; }
+  .btn-outline:hover { color: #f4e8cf; border-color: rgba(200,160,100,0.7); }
+  .online-actions { display: flex; align-items: center; gap: 0.8rem; margin-top: 1.3rem; flex-wrap: wrap; }
+  .online-actions .btn-amber { min-width: 190px; }
+  .online-divider { display: flex; align-items: center; gap: 0.8rem; margin: 1.35rem 0 0.9rem; color: #6a6458; font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase; }
+  .online-divider::before, .online-divider::after { content: ''; flex: 1; height: 1px; background: rgba(200,160,100,0.14); }
+  .online-join-row { display: flex; gap: 0.6rem; align-items: stretch; }
+  .code-input { flex: 1; text-transform: uppercase; font-size: 1.15rem; letter-spacing: 0.55em; text-align: center; padding-left: 0.95rem; }
+  .online-status { margin-top: 1rem; min-height: 1.2em; font-size: 0.7rem; letter-spacing: 0.08em; line-height: 1.6; color: #e0a86a; }
+  .online-status.ok { color: #a9d6a0; }
+  .online-help { margin-top: 0.9rem; font-size: 0.66rem; line-height: 1.8; letter-spacing: 0.04em; color: #7d776a; }
+  .online-code-row { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; margin-bottom: 0.55rem; }
+  .online-code { font-size: 2.05rem; line-height: 1.15; letter-spacing: 0.34em; color: #f2e2c2; text-shadow: 0 0 26px rgba(200,160,100,0.25); margin-top: 0.2rem; }
+  .online-meta { font-size: 0.62rem; letter-spacing: 0.2em; color: #7d776a; margin-bottom: 0.7rem; }
+  .online-meta span { color: #cdbb98; }
+  .online-members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 0.7rem; }
+  .member-row { display: flex; align-items: center; gap: 0.55rem; padding: 0.34rem 0.6rem; border: 1px solid rgba(200,160,100,0.1); background: rgba(5,7,10,0.35); font-size: 0.74rem; letter-spacing: 0.08em; color: #d8cfbd; min-width: 0; }
+  .member-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .member-dot { width: 0.58rem; height: 0.58rem; border-radius: 50%; flex: none; box-shadow: 0 0 8px rgba(0,0,0,0.6); }
+  .member-row .tag { margin-left: 0.1rem; padding: 0.08rem 0.32rem; flex: none; }
+  .member-row .member-you { margin-left: auto; font-size: 0.56rem; color: #8d8472; letter-spacing: 0.14em; white-space: nowrap; flex: none; }
+  .online-link { font-size: 0.64rem; line-height: 1.65; color: #8e8677; margin-bottom: 0.35rem; user-select: text; -webkit-user-select: text; word-break: break-all; }
+  .online-link code { color: #d9bd8b; }
+  #online .menu-items { margin-top: 0.8rem; gap: 0.45rem; }
+  #online .item { font-size: 0.86rem; padding: 0.18rem 0; }
+  #online .online-status { margin-top: 0.55rem; min-height: 1.1em; font-size: 0.68rem; }
+  #online .online-actions { margin-top: 0.85rem; }
+  #online .btn-amber, #online .btn-outline { padding: 0.52rem 1.05rem; }
+  .online-help { margin-top: 0.7rem; }
+  .online-lobby-settings {
+    margin: 0 0 0.55rem; padding: 0.05rem 0.8rem 0.25rem;
+    border: 1px solid rgba(200,160,100,0.12); background: rgba(5,7,10,0.35);
+  }
+  .online-lobby-settings .setting-row { padding: 0.42rem 0; font-size: 0.68rem; border-bottom-color: rgba(200,160,100,0.06); }
+  .online-lobby-settings .setting-row:last-of-type { border-bottom: none; }
+  .online-lobby-settings .seg button { font-size: 0.6rem; padding: 0.24rem 0.45rem; }
+  .online-lobby-settings .online-help { margin-top: 0.15rem; margin-bottom: 0.3rem; font-size: 0.6rem; line-height: 1.65; color: #b99b6e; }
+  .online-lobby-settings .online-help:empty { display: none; }
+
+  /* ---------- Потеря связи / переподключение ---------- */
+  #reconnect {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(4,6,9,0.9); backdrop-filter: blur(6px);
+    pointer-events: auto;
+    transition: opacity 0.25s ease, visibility 0.25s;
+  }
+  .reconnect-box {
+    text-align: center; padding: 2.4rem 3.2rem 2.5rem; min-width: 360px; max-width: 92vw;
+    border: 1px solid rgba(200,160,100,0.24); background: rgba(9,11,15,0.92);
+    box-shadow: 0 20px 90px rgba(0,0,0,0.72);
+  }
+  .reconnect-title {
+    font-size: 1.55rem; font-weight: 400; letter-spacing: 0.36em; color: #f0b46a;
+    text-shadow: 0 0 26px rgba(240,160,80,0.35);
+  }
+  .reconnect-line { margin: 1.05rem auto 1.25rem; background: rgba(240,170,90,0.5); }
+  .reconnect-sub { font-size: 0.72rem; letter-spacing: 0.32em; color: #b6ae9d; margin-bottom: 0.75rem; }
+  .reconnect-count {
+    font-size: 4.8rem; line-height: 1; letter-spacing: 0.06em; color: #f4e8cf;
+    text-shadow: 0 0 36px rgba(240,160,80,0.28);
+  }
+  .reconnect-count small { font-size: 0.85rem; letter-spacing: 0.2em; color: #b6ae9d; margin-left: 0.35rem; vertical-align: super; }
+  .reconnect-note { margin-top: 1.25rem; font-size: 0.66rem; line-height: 1.9; letter-spacing: 0.06em; color: #8e8677; }
+
+  /* ---------- Misc ---------- */
+  .gone { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  .gone * { pointer-events: none !important; }
+
+  #flash {
+    position: fixed; inset: 0; z-index: 6; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(255,70,30,0) 30%, rgba(255,70,30,0.55) 100%);
+    transition: opacity 0.45s ease-out;
+  }
+  #flash.on { opacity: 1; transition: opacity 0.04s; }
+
+  .footer { position: fixed; bottom: 1.5rem; right: 2rem; font-size: 0.7rem; color: #4a463e; letter-spacing: 0.15em; z-index: 3; pointer-events: auto; transition: opacity 0.3s ease; }
+  .footer a { color: #6a6558; text-decoration: none; }
+  .footer a:hover { color: #a09a8c; }
+  body.hud-on .footer { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div id="scene"></div>
+<div id="vignette"></div>
+
+<div id="ui">
+
+  <div id="menu">
+    <h1>LONG WAY HOME</h1>
+    <div class="line"></div>
+    <div class="menu-items">
+      <button class="item primary" id="btnStart">НАЧАТЬ ПОЕЗДКУ</button>
+      <button class="item" id="btnJoin" title="Создать лобби или войти по коду друга">ПРИСОЕДИНИТЬСЯ <span class="tag">онлайн · по коду</span></button>
+      <button class="item" id="btnSettings">НАСТРОЙКИ</button>
+    </div>
+    <p class="menu-note" id="menuNote">ночь · снег · бесконечная дорога · трафик</p>
+  </div>
+
+  <div id="hud" class="gone">
+    <div class="hud-top">
+      <div>
+        <div class="hud-label">ПРОЙДЕНО</div>
+        <div class="hud-val" id="hudDist">0.0 км</div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-label">В ПУТИ</div>
+        <div class="hud-val" id="hudTime">00:00</div>
+      </div>
+    </div>
+    <div class="hud-radio" id="hudRadio">FM 101.5 · NIGHT DRIVE</div>
+    <div class="hud-online gone" id="hudOnline"></div>
+    <div class="hud-speed">
+      <span id="hudSpeed">0</span>
+      <span class="hud-unit">КМ/Ч</span>
+    </div>
+    <div class="hud-hint" id="hudHint">
+      W / S — газ и тормоз &nbsp;·&nbsp; A / D — руль &nbsp;·&nbsp; ПРОБЕЛ — ручник<br>
+      C — камера &nbsp;·&nbsp; ЛКМ — осмотреться &nbsp;·&nbsp; R — на дорогу &nbsp;·&nbsp; ESC — пауза
+    </div>
+  </div>
+
+  <div id="pause" class="overlay gone">
+    <div class="panel">
+      <h2>ПАУЗА</h2>
+      <div class="line small"></div>
+      <div class="pause-online gone" id="pausedOnline"></div>
+      <div class="menu-items">
+        <button class="item primary" id="btnResume">ПРОДОЛЖИТЬ</button>
+        <button class="item" id="btnRestart">НАЧАТЬ ЗАНОВО</button>
+        <button class="item" id="btnPauseSettings">НАСТРОЙКИ</button>
+        <button class="item" id="btnToMenu">В МЕНЮ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay gone">
+    <div class="panel wide">
+      <h2>НАСТРОЙКИ</h2>
+      <div class="line small"></div>
+      <div class="setting-row">
+        <label>Сцена и погода</label>
+        <div class="seg" id="setTheme">
+          <button data-theme="winter">Зима · Ночь</button>
+          <button data-theme="sunset">Закат · Поля</button>
+          <button data-theme="mist">Туман · Утро</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Камера</label>
+        <div class="seg" id="setCamera">
+          <button data-camera="chase">Погоня</button>
+          <button data-camera="first">Из салона</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="setSens">Чувствительность руля</label>
+        <input type="range" id="setSens" min="0.5" max="1.8" step="0.05">
+        <output id="setSensVal">1.00</output>
+      </div>
+      <div class="setting-row">
+        <label>Плотность трафика</label>
+        <div class="seg" id="setTraffic">
+          <button data-traffic="low">низкий</button>
+          <button data-traffic="mid">средний</button>
+          <button data-traffic="high">высокий</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="setEffects">Частицы в воздухе</label>
+        <button class="toggle" id="setEffects" aria-pressed="true">вкл</button>
+      </div>
+      <p class="online-help" id="settingsOnlineNote" style="display:none;"></p>
+      <div class="menu-items" style="margin-top: 1.5rem;">
+        <button class="item primary" id="btnSettingsBack">НАЗАД</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="online" class="overlay gone">
+    <div class="panel wide">
+      <h2 id="onlineTitle">ОНЛАЙН-ЗАЕЗД</h2>
+      <div class="line small"></div>
+
+      <div id="onlineJoinView">
+        <div class="setting-row">
+          <label for="onlineName">Ваше имя</label>
+          <input class="text-input" id="onlineName" maxlength="18" value="Игрок" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="online-actions">
+          <button class="btn-amber" id="btnCreateLobby">СОЗДАТЬ ЛОББИ</button>
+        </div>
+        <div class="online-divider"><span>или войти по коду друга</span></div>
+        <div class="online-join-row">
+          <input class="text-input code-input" id="onlineCodeInput" maxlength="4" placeholder="КОД" autocomplete="off" spellcheck="false">
+          <button class="btn-outline" id="btnJoinLobby">ВОЙТИ</button>
+        </div>
+        <p class="online-status" id="onlineStatus"></p>
+        <p class="online-help">Создайте лобби и отправьте другу код из 4 символов. Дорога, сид, погода и трафик у всех участников одинаковые — погоду и плотность трафика выбирает только хост. До 4 игроков в одном заезде.</p>
+      </div>
+
+      <div id="onlineLobbyView" class="gone">
+        <div class="online-code-row">
+          <div>
+            <div class="hud-label">КОД ЛОББИ</div>
+            <div class="online-code" id="onlineCode">----</div>
+          </div>
+          <button class="btn-outline" id="btnCopyCode">СКОПИРОВАТЬ КОД</button>
+        </div>
+        <div class="online-meta">СИД ТРАССЫ <span id="onlineSeed">0</span> &nbsp;·&nbsp; ИГРОКОВ <span id="onlineCount">1</span></div>
+        <div class="online-members" id="onlineMembers"></div>
+        <div class="online-lobby-settings">
+          <div class="setting-row">
+            <label>Сцена и погода</label>
+            <div class="seg" id="onlineSetTheme">
+              <button data-theme="winter">Зима · Ночь</button>
+              <button data-theme="sunset">Закат · Поля</button>
+              <button data-theme="mist">Туман · Утро</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label>Плотность трафика</label>
+            <div class="seg" id="onlineSetTraffic">
+              <button data-traffic="low">низкий</button>
+              <button data-traffic="mid">средний</button>
+              <button data-traffic="high">высокий</button>
+            </div>
+          </div>
+          <p class="online-help" id="onlineSettingsNote"></p>
+        </div>
+        <p class="online-link" id="onlineLink"></p>
+        <p class="online-status" id="onlineLobbyStatus"></p>
+        <div class="online-actions">
+          <button class="btn-amber" id="btnOnlineStart" disabled>ЖДЁМ ХОСТА…</button>
+          <button class="btn-outline" id="btnOnlineLeave">ВЫЙТИ ИЗ ЛОББИ</button>
+        </div>
+      </div>
+
+      <div class="menu-items">
+        <button class="item" id="btnOnlineBack">НАЗАД</button>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+</div>
+
+<div id="reconnect" class="gone" role="alert" aria-live="assertive">
+  <div class="reconnect-box">
+    <div class="reconnect-title">СВЯЗЬ ПОТЕРЯНА</div>
+    <div class="line small reconnect-line"></div>
+    <div class="reconnect-sub">ПЕРЕПОДКЛЮЧЕНИЕ…</div>
+    <div class="reconnect-count"><span id="recCount">15</span><small>с</small></div>
+    <p class="reconnect-note" id="recNote">Сервер не отвечает или пропала сеть.<br>Пытаемся восстановить соединение…<br>Если не получится — через 15 секунд игра выйдет в меню.</p>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div class="footer"><a href="#" onclick="return false">github</a> · v0.5</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/"
+  }
+}
+</script>
+
+<script>
+  // ES-модули не работают с file:// — подсказываем, как запустить игру
+  if (location.protocol === 'file:') {
+    var warn = document.createElement('div');
+    warn.id = 'fileWarn';
+    warn.innerHTML =
+      '<h2>НУЖЕН ЛОКАЛЬНЫЙ СЕРВЕР</h2>' +
+      '<div class="line small"></div>' +
+      '<p>Игра собрана из ES-модулей, поэтому браузер не загружает её напрямую с <code>file://</code>.<br>' +
+      'Запустите <b>start-game.cmd</b> в папке игры (или выполните <code>node server.mjs</code> в терминале)<br>' +
+      'и откройте <b>http://localhost:5173/</b>.</p>';
+    document.body.appendChild(warn);
+  }
+</script>
+<script type="module" src="./js/main.js"></script>
+
+</body>
+</html>
