@@ -1,7 +1,7 @@
 // Оркестратор игры: рендерер, сцена, состояние (меню / заезд / пауза),
 // связка мира, трафика, игрока, камеры, настроек, онлайн-лобби и DOM-интерфейса.
 import * as THREE from 'three';
-import { PLAYER, TRAFFIC_MAX, ONLINE } from '../config.js';
+import { PLAYER, TRAFFIC_MAX, ONLINE, BINDING_ACTIONS } from '../config.js';
 import { THEMES } from '../themes.js';
 import { SettingsStore } from '../core/settings.js';
 import { Input } from '../core/input.js';
@@ -12,7 +12,6 @@ import { RoadPath } from '../world/roadPath.js';
 import { Environment } from '../world/environment.js';
 import { World } from '../world/world.js';
 import { Traffic } from '../world/traffic.js';
-import { FuelSystem } from '../world/fuel.js';
 import { Player } from './player.js';
 import { Autopilot } from './autopilot.js';
 import { CameraRig } from './cameraRig.js';
@@ -31,6 +30,21 @@ function ruPlural(n, one, few, many) {
   if (b > 1 && b < 5) return few;
   if (b === 1) return one;
   return many;
+}
+
+function keyLabel(code) {
+  code = String(code || '');
+  const names = {
+    Space: 'ПРОБЕЛ', Escape: 'ESC', ControlLeft: 'Л CTRL', ControlRight: 'П CTRL',
+    ShiftLeft: 'Л SHIFT', ShiftRight: 'П SHIFT', AltLeft: 'Л ALT', AltRight: 'П ALT',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    Backspace: 'BACKSPACE', Enter: 'ENTER', Tab: 'TAB'
+  };
+  if (names[code]) return names[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'NUM ' + code.slice(6);
+  return code;
 }
 
 export class Game {
@@ -74,6 +88,7 @@ export class Game {
     this.state = STATE.MENU;
     this.settingsOpen = false;
     this.settingsReturn = 'menu';
+    this.keyCapture = null;
     this.elapsed = 0;
     this.clock = new THREE.Clock(false);
     this.hudClock = 0;
@@ -85,11 +100,6 @@ export class Game {
     this.perfAcc = 0;
     this.perfFrames = 0;
     this.theme = THEMES.winter;
-    this.fuelState = { fuel: 100, empty: false, near: false };
-    this.fuelMessage = '';
-    this.fuelMessageTimer = 0;
-    this.fuel = new FuelSystem(this.scene, this.road, (type, data) => this.onFuelEvent(type, data));
-    this.fuel.group.visible = false;
 
     // онлайн
     this.onlineOpen = false;
@@ -137,6 +147,7 @@ export class Game {
       onReset: () => this.recoverToRoad(),
       onCamera: () => this.toggleCamera(),
       onAutopilot: () => this.toggleAutopilot(),
+      getBindings: () => this.settings.bindings,
       canPlay: () => this.state === STATE.PLAYING && !this.settingsOpen && !this.reconnecting
     });
 
@@ -176,9 +187,6 @@ export class Game {
       hudSpeed: $('hudSpeed'),
       hudRadio: $('hudRadio'),
       hudMode: $('hudMode'),
-      hudFuelValue: $('hudFuelValue'),
-      hudFuelFill: $('hudFuelFill'),
-      hudFuelNote: $('hudFuelNote'),
       hudOnline: $('hudOnline'),
       hudHint: $('hudHint'),
       pause: $('pause'),
@@ -227,6 +235,9 @@ export class Game {
       setSensVal: $('setSensVal'),
       setTraffic: $('setTraffic'),
       setEffects: $('setEffects'),
+      setBindings: $('setBindings'),
+      bindingsHint: $('bindingsHint'),
+      btnResetBindings: $('btnResetBindings'),
       settingsOnlineNote: $('settingsOnlineNote')
     };
   }
@@ -293,6 +304,17 @@ export class Game {
     };
     toggleRow(ui.setEffects, 'effects');
 
+    ui.setBindings.querySelectorAll('button[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => this.beginKeyCapture(btn.dataset.action));
+    });
+    ui.btnResetBindings.addEventListener('click', () => {
+      this.keyCapture = null;
+      this.store.resetBindings();
+      this.syncSettingsUI();
+    });
+    // Capture-фазовый обработчик перехватывает клавишу до игрового Input.
+    addEventListener('keydown', e => this.captureKey(e), true);
+
     /* ---------- онлайн-лобби ---------- */
     ui.onlineName.addEventListener('input', () => this.saveOnlineName());
     ui.btnCreateLobby.addEventListener('click', () => this.doCreateLobby());
@@ -342,6 +364,58 @@ export class Game {
       this.copyText(this.onlineCode, ui.btnCopyCode, 'СКОПИРОВАНО');
     });
     ui.btnOnlineBack.addEventListener('click', () => this.closeOnlinePanel());
+  }
+
+  /* ================== Переназначение клавиш ================== */
+  beginKeyCapture(action) {
+    if (!BINDING_ACTIONS.includes(action)) return;
+    this.keyCapture = { action };
+    if (this.input) this.input.clear();
+    this.syncSettingsUI();
+  }
+
+  captureKey(e) {
+    if (!this.keyCapture) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.code === 'Escape' || !e.code) {
+      this.keyCapture = null;
+      this.syncSettingsUI();
+      return;
+    }
+
+    const action = this.keyCapture.action;
+    const bindings = this.settings.bindings;
+    if ((bindings[action] || []).includes(e.code)) {
+      this.keyCapture = null;
+      this.syncSettingsUI();
+      return;
+    }
+
+    // Если клавиша занята другим действием, меняем привязки местами.
+    const previous = (bindings[action] || [])[0];
+    for (const other of BINDING_ACTIONS) {
+      if (other === action) continue;
+      const codes = bindings[other] || [];
+      const had = codes.includes(e.code);
+      bindings[other] = codes.filter(code => code !== e.code);
+      if (had && !bindings[other].length && previous) bindings[other] = [previous];
+    }
+    bindings[action] = [e.code, ...(bindings[action] || []).filter(code => code !== e.code)];
+    this.store.set('bindings', bindings);
+    this.keyCapture = null;
+    if (this.input) this.input.clear();
+    this.syncSettingsUI();
+  }
+
+  updateControlHints() {
+    const bindings = this.settings.bindings;
+    const primary = action => keyLabel((bindings[action] && bindings[action][0]) || '');
+    this.ui.hudHint.innerHTML =
+      `${primary('up')} / ${primary('down')} — газ и тормоз &nbsp;·&nbsp; ${primary('left')} / ${primary('right')} — руль &nbsp;·&nbsp; ${primary('hand')} — ручник<br>` +
+      `${primary('camera')} — камера &nbsp;·&nbsp; ${primary('autopilot')} — автопилот &nbsp;·&nbsp; ЛКМ — осмотреться &nbsp;·&nbsp; ${primary('reset')} — на дорогу &nbsp;·&nbsp; ESC — пауза`;
   }
 
   /* ================== Онлайн-настройки: хост и гости ================== */
@@ -416,6 +490,19 @@ export class Game {
     };
     setToggle(ui.setEffects, !!s.effects);
 
+    ui.setBindings.querySelectorAll('button[data-action]').forEach(btn => {
+      const action = btn.dataset.action;
+      const capturing = this.keyCapture && this.keyCapture.action === action;
+      btn.classList.toggle('capturing', !!capturing);
+      btn.textContent = capturing
+        ? 'НАЖМИ КЛАВИШУ…'
+        : (s.bindings[action] || []).map(keyLabel).join(' / ');
+    });
+    ui.bindingsHint.textContent = this.keyCapture
+      ? 'Нажмите новую клавишу. Esc — отмена, занятая клавиша обменяется действиями.'
+      : 'Нажмите на кнопку клавиши, чтобы переназначить управление.';
+    this.updateControlHints();
+
     const note = ui.settingsOnlineNote;
     if (onlineCtx) {
       note.style.display = '';
@@ -449,7 +536,6 @@ export class Game {
   applyTheme(themeId, initial = false) {
     const theme = THEMES[themeId] || THEMES.winter;
     this.theme = theme;
-    if (this.fuel) this.fuel.setTheme(theme);
 
     this.env.applyTheme(theme);
     setCarNightFactor(theme.night);
@@ -492,17 +578,14 @@ export class Game {
 
   toggleAutopilot() {
     if (this.state !== STATE.PLAYING || this.settingsOpen || this.reconnecting) return;
-    if (!this.autopilot.enabled && this.fuelState.empty && !this.onlineActive) {
-      this.onFuelEvent('empty');
-      return;
-    }
     this.setAutopilot(!this.autopilot.enabled);
   }
 
   updateAutopilotHud() {
     const el = this.ui.hudMode;
     if (!el) return;
-    el.textContent = this.autopilot.enabled ? 'АВТОПИЛОТ ВКЛ · P — ВЫКЛЮЧИТЬ' : 'P — АВТОПИЛОТ';
+    const key = keyLabel((this.settings.bindings.autopilot && this.settings.bindings.autopilot[0]) || 'KeyP');
+    el.textContent = this.autopilot.enabled ? `АВТОПИЛОТ ВКЛ · ${key} — ВЫКЛЮЧИТЬ` : `${key} — АВТОПИЛОТ`;
     el.classList.toggle('on', this.autopilot.enabled);
   }
 
@@ -515,7 +598,6 @@ export class Game {
       this.lastKmh = kmh;
     }
 
-    this.fuelMessageTimer = Math.max(0, this.fuelMessageTimer - dt);
     this.hudClock += dt;
     if (this.hudClock < 0.1) return;
     this.hudClock = 0;
@@ -532,19 +614,6 @@ export class Game {
       ui.hudTime.textContent = tTxt;
       this.lastTimeTxt = tTxt;
     }
-
-    const fuel = this.fuelState;
-    const fuelPct = Math.round(fuel.fuel);
-    ui.hudFuelValue.textContent = fuelPct + '%';
-    ui.hudFuelFill.style.width = fuelPct + '%';
-    ui.hudFuelFill.style.background = fuel.empty ? '#d66b4d' : (fuelPct < 25 ? '#d99a52' : '#c8a060');
-    let fuelNote = 'ЗАПРАВКИ НА ТРАССЕ';
-    if (this.onlineActive) fuelNote = 'ОНЛАЙН · БЕЗ РАСХОДА ТОПЛИВА';
-    else if (fuel.empty) fuelNote = 'БАК ПУСТ · R — ЭВАКУАТОР';
-    else if (fuel.near) fuelNote = 'ЗАПРАВКА РЯДОМ';
-    if (this.fuelMessageTimer > 0 && this.fuelMessage) fuelNote = this.fuelMessage;
-    ui.hudFuelNote.textContent = fuelNote;
-    ui.hudFuelNote.classList.toggle('alert', fuel.empty || this.fuelMessageTimer > 0);
 
     // живая приборная панель (видна только в виде из салона)
     if (this.settings.camera === 'first') {
@@ -574,11 +643,6 @@ export class Game {
   startDriving(baseS) {
     baseS = Math.max(40, baseS);
 
-    this.fuel.reset(this.road.seed);
-    this.fuel.group.visible = true;
-    this.fuelState = { fuel: this.fuel.fuel, empty: false, near: false };
-    this.fuelMessage = '';
-    this.fuelMessageTimer = 0;
     this.player.spawn(this.road, baseS);
     if (!this.onlineActive) {
       this.traffic.setOnline(false);
@@ -695,7 +759,6 @@ export class Game {
     this.updateOnlineHud();
 
     this.state = STATE.MENU;
-    this.fuel.group.visible = false;
     this.autopilot.reset();
     this.updateAutopilotHud();
     this.input.clear();
@@ -723,27 +786,8 @@ export class Game {
     this.rig.updateAttract(0.001, this.elapsed, this.road);
   }
 
-  onFuelEvent(type) {
-    if (type === 'refuel') {
-      this.fuelMessage = 'ЗАПРАВКА · БАК ПОПОЛНЕН';
-      this.fuelMessageTimer = 2.8;
-    } else if (type === 'empty') {
-      this.fuelMessage = 'БАК ПУСТ · R — ЭВАКУАТОР';
-      this.fuelMessageTimer = 4;
-    } else if (type === 'rescue') {
-      this.fuelMessage = 'ЭВАКУАТОР · МИНИМАЛЬНЫЙ ЗАПАС ТОПЛИВА';
-      this.fuelMessageTimer = 3;
-    }
-  }
-
   recoverToRoad() {
     if (this.state !== STATE.PLAYING || this.settingsOpen || this.reconnecting) return;
-    if (this.fuelState.empty && !this.onlineActive) {
-      this.fuel.rescue();
-      this.onFuelEvent('rescue');
-      this.fuelState.fuel = this.fuel.fuel;
-      this.fuelState.empty = false;
-    }
     this.player.recover(this.road);
   }
 
@@ -752,6 +796,7 @@ export class Game {
     if (this.reconnecting) return;
     this.settingsReturn = from;
     this.settingsOpen = true;
+    this.keyCapture = null;
     this.input.clear();
     this.blurActive();
     this.syncSettingsUI();
@@ -762,6 +807,7 @@ export class Game {
 
   closeSettings() {
     if (!this.settingsOpen) return;
+    this.keyCapture = null;
     this.settingsOpen = false;
     this.blurActive();
     this.show(this.ui.settings, false);
@@ -774,6 +820,11 @@ export class Game {
 
   onEscape() {
     if (this.reconnecting) return;
+    if (this.keyCapture) {
+      this.keyCapture = null;
+      this.syncSettingsUI();
+      return;
+    }
     if (this.onlineOpen && this.state === STATE.MENU) {
       this.closeOnlinePanel();
       return;
@@ -1363,16 +1414,12 @@ export class Game {
       if (this.autopilot.enabled && (manual.up || manual.down || manual.left || manual.right || manual.hand)) {
         this.setAutopilot(false);
       }
-      const fuelState = this.fuel.update(dt, this.player, focusS, !this.onlineActive);
-      this.fuelState = fuelState;
-      if (fuelState.empty && !this.onlineActive && this.autopilot.enabled) this.setAutopilot(false);
       const drivingInput = this.autopilot.enabled
         ? this.autopilot.update(this.player, this.road, this.traffic, dt)
         : this.input;
 
       this.player.update(dt, {
         input: drivingInput,
-        fuelEmpty: fuelState.empty && !this.onlineActive,
         road: this.road,
         theme: this.theme,
         traffic: this.traffic,
@@ -1407,6 +1454,7 @@ export class Game {
     this.env.follow(cam);
     this.env.updateLampLights(this.world, cam.position.x, cam.position.z, this.elapsed);
     this.env.updateParticles(state === STATE.PAUSED ? 0 : dt, this.elapsed, cam.position, this.settings.effects);
+    this.env.updateWeather(state === STATE.PAUSED ? 0 : dt);
 
     this.renderer.render(this.scene, cam);
   }

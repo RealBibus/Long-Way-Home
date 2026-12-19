@@ -103,7 +103,8 @@ export class Autopilot {
     const curvature = Math.abs(angleDiff(f1.a, f0.a)) / 35;
     let targetSpeed = clamp(39 - curvature * 2300, 15, 39);
     const section = road.plan ? road.plan.sectionAt(rp.s).type : null;
-    if (section && section.broken) targetSpeed = Math.min(targetSpeed, 25);
+    if (section && section.broken) targetSpeed = Math.min(targetSpeed, section.gravel ? 20 : 24);
+    else if (section && section.mountain) targetSpeed = Math.min(targetSpeed, 28);
     if (player.offroad) targetSpeed = Math.min(targetSpeed, 12);
     if (changingSection || Math.abs(laneError) > 0.65) targetSpeed = Math.min(targetSpeed, 18);
     if (bestClearance < 42) targetSpeed = Math.min(targetSpeed, Math.max(4, bestClearance * 0.65));

@@ -91,12 +91,6 @@
   .hud-radio { position: absolute; left: 2.2rem; top: 5.4rem; font-size: 0.6rem; letter-spacing: 0.24em; color: #b8a47e; text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.75); }
   .hud-mode { position: absolute; left: 2.2rem; top: 6.55rem; font-size: 0.58rem; letter-spacing: 0.18em; color: #777267; text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
   .hud-mode.on { color: #e8b96f; }
-  .hud-fuel { position: absolute; left: 2.2rem; bottom: 5.25rem; width: 180px; text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
-  .hud-fuel .hud-label { display: flex; justify-content: space-between; margin-bottom: 0.35rem; }
-  .fuel-track { width: 100%; height: 3px; background: rgba(200,160,100,0.18); overflow: hidden; }
-  #hudFuelFill { height: 100%; width: 100%; background: #c8a060; transition: width 0.2s, background 0.2s; }
-  .hud-fuel-note { margin-top: 0.35rem; font-size: 0.54rem; letter-spacing: 0.12em; color: #8f8778; }
-  .hud-fuel-note.alert { color: #e8a36a; }
   .hud-online {
     position: absolute; left: 50%; top: 1.7rem; transform: translateX(-50%);
     font-size: 0.62rem; letter-spacing: 0.22em; color: #e8d5b0;
@@ -132,6 +126,11 @@
   }
   .setting-row input[type="range"] { flex: 1; accent-color: #c8a060; max-width: 170px; }
   .setting-row output { width: 2.6rem; text-align: right; color: #e8d5b0; font-size: 0.78rem; }
+  .bindings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem 1rem; padding: 0.65rem 0; border-bottom: 1px solid rgba(200,160,100,0.08); }
+  .binding-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 0.68rem; color: #b6ae9d; }
+  .binding-row button { min-width: 92px; padding: 0.32rem 0.45rem; background: rgba(200,160,100,0.04); border: 1px solid rgba(200,160,100,0.22); color: #e8d5b0; font: inherit; font-size: 0.62rem; letter-spacing: 0.08em; cursor: pointer; }
+  .binding-row button:hover, .binding-row button.capturing { border-color: #e8b96f; color: #fff0d2; background: rgba(200,160,100,0.14); }
+  .bindings-help { margin: 0.55rem 0 0.75rem; font-size: 0.6rem; line-height: 1.6; color: #8f8778; }
   .seg { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
   .seg button, .toggle {
     background: none; border: 1px solid rgba(200,160,100,0.22); color: #8a8578;
@@ -274,11 +273,6 @@
     </div>
     <div class="hud-radio" id="hudRadio">FM 101.5 · NIGHT DRIVE</div>
     <div class="hud-mode" id="hudMode">P — АВТОПИЛОТ</div>
-    <div class="hud-fuel" id="hudFuel">
-      <div class="hud-label"><span>ТОПЛИВО</span><span id="hudFuelValue">100%</span></div>
-      <div class="fuel-track"><div id="hudFuelFill"></div></div>
-      <div class="hud-fuel-note" id="hudFuelNote">ЗАПРАВКИ НА ТРАССЕ</div>
-    </div>
     <div class="hud-online gone" id="hudOnline"></div>
     <div class="hud-speed">
       <span id="hudSpeed">0</span>
@@ -314,6 +308,10 @@
           <button data-theme="winter">Зима · Ночь</button>
           <button data-theme="sunset">Закат · Поля</button>
           <button data-theme="mist">Туман · Утро</button>
+          <button data-theme="rain">Дождь · Ночь</button>
+          <button data-theme="storm">Гроза · Ночь</button>
+          <button data-theme="clear">Ясно · День</button>
+          <button data-theme="snowDay">Снег · День</button>
         </div>
       </div>
       <div class="setting-row">
@@ -328,6 +326,21 @@
         <input type="range" id="setSens" min="0.5" max="1.8" step="0.05">
         <output id="setSensVal">1.00</output>
       </div>
+      <div class="setting-row">
+        <label>Управление</label>
+        <button class="toggle" id="btnResetBindings">сбросить</button>
+      </div>
+      <div class="bindings-grid" id="setBindings">
+        <div class="binding-row"><span>Газ</span><button data-action="up">W / ↑</button></div>
+        <div class="binding-row"><span>Тормоз / назад</span><button data-action="down">S / ↓</button></div>
+        <div class="binding-row"><span>Руль влево</span><button data-action="left">A / ←</button></div>
+        <div class="binding-row"><span>Руль вправо</span><button data-action="right">D / →</button></div>
+        <div class="binding-row"><span>Ручник</span><button data-action="hand">ПРОБЕЛ</button></div>
+        <div class="binding-row"><span>Камера</span><button data-action="camera">C</button></div>
+        <div class="binding-row"><span>Вернуть на дорогу</span><button data-action="reset">R</button></div>
+        <div class="binding-row"><span>Автопилот</span><button data-action="autopilot">P</button></div>
+      </div>
+      <p class="bindings-help" id="bindingsHint">Нажмите на кнопку клавиши, чтобы переназначить управление.</p>
       <div class="setting-row">
         <label>Плотность трафика</label>
         <div class="seg" id="setTraffic">
@@ -386,6 +399,10 @@
               <button data-theme="winter">Зима · Ночь</button>
               <button data-theme="sunset">Закат · Поля</button>
               <button data-theme="mist">Туман · Утро</button>
+              <button data-theme="rain">Дождь · Ночь</button>
+              <button data-theme="storm">Гроза · Ночь</button>
+              <button data-theme="clear">Ясно · День</button>
+              <button data-theme="snowDay">Снег · День</button>
             </div>
           </div>
           <div class="setting-row">
@@ -427,7 +444,7 @@
 </div>
 
 <div id="flash"></div>
-<div class="footer"><a href="#" onclick="return false">github</a> · v0.6</div>
+<div class="footer"><a href="#" onclick="return false">github</a> · v0.7</div>
 
 <script type="importmap">
 {

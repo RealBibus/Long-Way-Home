@@ -1,6 +1,6 @@
 Long Way Home
 
-An endless procedural driving experience: a random road that never loops, three switchable scenes, live traffic, calm driving and a minimalist interface. Since version 0.4 the game supports online drives for up to 4 players by lobby code. Since version 0.5 it has different road types (highway, two-lane road, broken road), overtaking and traffic collisions, reworked cars and cockpit, and reconnection after a connection loss. Version 0.6 adds autopilot, seeded roadside details and roadworks, plus gas stations and a local fuel system.
+An endless procedural driving experience: a random road that never loops, seven scene and weather presets, live traffic, calm driving and a minimalist interface. Since version 0.4 the game supports online drives for up to 4 players by lobby code. Version 0.7 adds rebindable controls, mountain and gravel roads, physical potholes and rough surfaces, smoother traffic, and additional rain, storm, clear-day and snowy-day presets.
 How to run the game
 
 The game is built from ES modules and runs through a local server located in the same folder. Opening index.html by double-clicking will not work: the browser will show a hint and will not start the game. Online mode also needs server.mjs; a generic static file server will not replace it.
@@ -35,7 +35,9 @@ Space	handbrake (drift)
 C	switch view: chase view or cockpit view
 P	toggle autopilot: it follows the road, chooses a clear lane and slows down for turns and traffic. Any driving key takes back control
 Hold left mouse button and move the mouse	look around (the chase camera orbits the car, in the cockpit you turn your head). Release to return smoothly
-R	put the car back on the road; with an empty fuel tank in single-player, call a tow truck with a small fuel reserve
+R	put the car back on the road
+
+Key bindings are available in Settings → Управление. Click a key button, press the new key, and save automatically in localStorage. Escape cancels capture; Escape remains the pause key.
 Esc	pause / resume / close settings or the online window
 Online drive (up to 4 players)
 
@@ -53,7 +55,7 @@ What is synchronized and who chooses what:
 
     Scene and weather, traffic density: in online mode only the lobby host chooses these, either in the lobby window or in the pause settings. The buttons of other players are disabled, with a "chosen by host" hint next to them. The choice is stored on the server and applied identically for all participants, both in the lobby and in an ongoing drive.
 
-    Road: all participants have the same random seed, so they get the same turns, climbs, road section types (highway / two-lane / broken / narrow / roadworks), lamps, roadside details and markings. Gas stations are also seeded; fuel consumption is local to single-player only.
+    Road: all participants have the same random seed, so they get the same turns, climbs, road section types (highway / two-lane / broken / narrow / roadworks / mountain / gravel), lamps, roadside details, potholes and markings.
 
     Traffic: a shared list of cars calculated by the server from the same seed and the same road plan. The cars, lanes, overtakes, speed and positions are the same. Personal theme and traffic density settings do not apply in online mode; only the host's choice applies.
 
@@ -71,13 +73,13 @@ What is in the game
 
     Endless road generated from nodes with a 4 m step: smooth random turns, climbs and descents, without looping. The world is built in chunks 80 m ahead and unloaded behind. The road is generated from a seed, so in online mode it is the same for everyone.
 
-    Road variety: the route consists of alternating sections: highway (two lanes in each direction, double solid line), two-lane road (one lane in each direction, broken center line), broken road (cracks, patches, potholes, ragged edges, worn-out markings), narrow road and roadworks (cones and temporary markings). The asphalt width changes smoothly at junctions, and markings are ribbons that follow all road bends and always lie on the asphalt. Turns and slopes are adapted to the section type, and all roadside details are seeded.
+    Road variety: the route consists of alternating sections: highway, two-lane road, broken asphalt, narrow road, roadworks, mountain serpentine and gravel road. Broken and gravel surfaces reduce grip and top speed, add rolling resistance and vibration. Deterministic potholes are shared by the visual chunk and the player physics: hitting one causes a suspension dip, a speed loss and a short wobble. The asphalt width changes smoothly at junctions, and markings follow all road bends.
 
     Autopilot (P): follows the road with analog steering, selects a clear lane, brakes for traffic and reduces speed before curves. Press any driving key to take back control. The HUD shows whether it is active.
 
-    Fuel and gas stations: single-player drives consume fuel as you drive. Deterministically placed gas stations appear along the route; drive close to refuel. At an empty tank the engine cuts out, and R calls a tow truck with a small reserve so the drive cannot become a dead end. Online drives keep fuel at 100%.
+    Traffic smoothing: lane changes use inertial lateral velocity and a smoothly rotating body. Speed targets, collision separation and online snapshot correction are smoothed too, so cars do not teleport or jerk between lanes and network updates.
 
-    Three scenes (switched in settings; in online mode by the host): "Winter · Night" (snowfall, lamps, stars), "Sunset · Fields" (golden hour, autumn spruces), "Fog · Morning" (drizzle, fog, green fields).
+    Seven scene and weather presets (switched in settings; in online mode by the host): "Winter · Night", "Sunset · Fields", "Fog · Morning", "Rain · Night", "Storm · Night" with lightning, "Clear · Day" and "Snow · Day". Each preset changes sky, fog, lighting, road material, terrain and particles.
 
     Traffic in both directions: cars going the same way and oncoming cars, distance keeping, appearing out of the fog. Cars can overtake slower neighbors: on the highway in the adjacent lane, on a narrow road in the oncoming lane (with oncoming traffic checks and a return to their own lane). Collisions are always enabled: hitting a traffic car pushes your car away by the minimum penetration, kills speed and gives a short invulnerability period (no camera shake, only a short flash). Traffic cars also push each other apart and brake during collisions.
 
@@ -91,7 +93,7 @@ What is in the game
 
     Look around by holding the left mouse button: in chase view the camera orbits the car without changing distance; in the cockpit you turn your head sideways and slightly up or down. It does not work while paused or in the menu.
 
-    Settings are saved in localStorage (lwh.settings.v4; old v3 settings are picked up): scene and weather, camera (chase / cockpit), steering sensitivity, traffic density, air particles. In the online lobby and online drive, scene and traffic density are chosen only by the host.
+    Settings are saved in localStorage (lwh.settings.v4; old v3 settings are picked up): scene and weather, camera (chase / cockpit), steering sensitivity, traffic density, air particles and rebindable keyboard controls. In the online lobby and online drive, scene and traffic density are chosen only by the host.
 
     Performance: pixel ratio capped at 1.5 with adaptive reduction when FPS drops, instancing for lamps and spruces, merged car geometry, fewer particles, shadows only from the player's car, and reworked ribbon markings instead of many quads.
 
@@ -112,16 +114,15 @@ js/
   core/
     utils.js                clamp / lerp / smoothstep / mulberry32 PRNG / angles
     settings.js             SettingsStore: validation and localStorage
-    input.js                Input: keyboard, one-shot actions (Esc, R, C)
+    input.js                Input: saved key bindings, driving keys and one-shot actions
     mouseLook.js            MouseLook: hold-LMB look with smooth return
     textures.js             procedural canvas textures (asphalt, highlights, snowflakes, gauges, media screen)
   world/
     roadPath.js             RoadPath: centerline generation from a seed, road position lookup
-    roadPlan.js             RoadPlan: road sections (highway / two-lane / broken / narrow / roadworks), width and lanes
+    roadPlan.js             RoadPlan: road sections, surface grip/speed, deterministic potholes, width and lanes
     terrain.js              terrain and ground height around the route (up to 1600 m from the axis)
     trees.js                spruce geometry (merge) for instancing
     chunkBuilder.js         chunk assembly: asphalt, terrain, markings, lamps, guardrails, signs, roadworks and spruces
-    fuel.js                 deterministic gas stations, local fuel consumption and tow-truck rescue
     world.js                World: streaming chunk load and unload
     environment.js          Environment: sky, lights, light, lamp pool, particles, materials
     trafficSim.js           TrafficSim: pure deterministic traffic simulation (client and server): lanes, overtakes, collisions
@@ -136,4 +137,4 @@ js/
     remotePlayers.js        RemotePlayers: other players' cars with interpolation
     game.js                 Game: states, HUD, settings, online UI, reconnection and main loop
 
-Data flow: Game owns the state (menu / playing / paused) and updates Player, Autopilot, FuelSystem, Traffic, RemotePlayers, World, Environment and CameraRig every frame. RoadPath is the only source of route geometry; RoadPlan defines section types and width (the same on client and server), and World and ChunkBuilder only read its nodes. In online mode the server holds rooms {code, seed, theme, traffic, participants, TrafficSim}: it ticks the simulation 20 times per second, sends traffic snapshots and player positions 10 times per second, accepts theme and traffic changes only from the host, and clients only extrapolate car movement between snapshots. On connection loss the client shows a full-screen 15-second countdown and tries to reconnect to the lobby by code.
+Data flow: Game owns the state (menu / playing / paused) and updates Player, Autopilot, Traffic, RemotePlayers, World, Environment and CameraRig every frame. RoadPath is the only source of route geometry; RoadPlan defines section types and width (the same on client and server), and World and ChunkBuilder only read its nodes. In online mode the server holds rooms {code, seed, theme, traffic, participants, TrafficSim}: it ticks the simulation 20 times per second, sends traffic snapshots and player positions 10 times per second, accepts theme and traffic changes only from the host, and clients only extrapolate car movement between snapshots. On connection loss the client shows a full-screen 15-second countdown and tries to reconnect to the lobby by code.

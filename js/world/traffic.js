@@ -36,12 +36,14 @@ export class Traffic {
 
   place(c) {
     const f = this.road.frameAtS(c.s, fT);
-    c.group.position.set(f.cx + f.rx * c.lane, f.cy, f.cz + f.rz * c.lane);
+    const lat = Number.isFinite(c.lat) ? c.lat : c.lane;
+    const heading = c.headingOffset || 0;
+    c.group.position.set(f.cx + f.rx * lat, f.cy, f.cz + f.rz * lat);
     if (c.dir === 1) {
-      c.group.rotation.y = -f.a;
+      c.group.rotation.y = -f.a - heading;
       c.group.rotation.x = Math.atan(f.slope);
     } else {
-      c.group.rotation.y = Math.PI - f.a;
+      c.group.rotation.y = Math.PI - f.a + heading;
       c.group.rotation.x = -Math.atan(f.slope);
     }
   }
@@ -54,8 +56,9 @@ export class Traffic {
     const group = buildCar(this.styleColor(sc.colorIdx), false, sc.style | 0);
     group.scale.setScalar(sc.scale || 1);
     const car = {
-      id: sc.id, group, dir: sc.dir, lane: sc.lat, s: sc.s,
+      id: sc.id, group, dir: sc.dir, lat: sc.lat, lane: sc.lat, s: sc.s,
       speed: sc.speed, wheelSpin: (sc.id * 1.37) % 6,
+      headingOffset: sc.headingOffset || 0,
       style: sc.style | 0
     };
     this.group.add(group);
@@ -73,7 +76,9 @@ export class Traffic {
       let c = this.localById.get(sc.id);
       if (!c) c = this.addSimCar(sc);
       c.dir = sc.dir;
+      c.lat = sc.lat;
       c.lane = sc.lat;
+      c.headingOffset = sc.headingOffset || 0;
       c.s = sc.s;
       c.speed = sc.speed;
       this.place(c);
@@ -144,8 +149,13 @@ export class Traffic {
     group.scale.setScalar(sc);
     const car = {
       id: item.id,
-      group, dir: item.dir, lane: item.lane, s: item.s,
-      speed: item.speed, wheelSpin: (item.id * 1.37) % 6, style
+      group, dir: item.dir, lat: item.lane, lane: item.lane, s: item.s,
+      speed: item.speed, wheelSpin: (item.id * 1.37) % 6, style,
+      headingOffset: item.heading || 0,
+      targetHeadingOffset: item.heading || 0,
+      targetSpeed: item.speed,
+      netTargetS: item.s,
+      netTargetLat: item.lane
     };
     this.group.add(group);
     this.cars.push(car);
@@ -163,9 +173,11 @@ export class Traffic {
       let c = this.netById.get(item.id);
       if (!c) c = this.addNetCar(item);
       c.dir = item.dir;
-      c.lane = item.lane;
-      c.s = item.s;
-      c.speed = item.speed;
+      c.targetHeadingOffset = item.heading || 0;
+      c.netTargetS = item.s;
+      c.netTargetLat = item.lane;
+      c.targetSpeed = item.speed;
+      if (!Number.isFinite(c.headingOffset)) c.headingOffset = c.targetHeadingOffset;
       this.place(c);
       for (const w of c.group.userData.front) w.rotation.y = 0;
     }
@@ -177,7 +189,16 @@ export class Traffic {
   // Между снапшотами экстраполируем движение, чтобы машины ехали плавно.
   updateOnline(dt) {
     for (const c of this.cars) {
+      const targetSpeed = Number.isFinite(c.targetSpeed) ? c.targetSpeed : c.speed;
+      c.speed += (targetSpeed - c.speed) * Math.min(1, dt * 5);
       c.s += c.dir * c.speed * dt;
+      if (Number.isFinite(c.netTargetS)) c.s += (c.netTargetS - c.s) * Math.min(1, dt * 7);
+      if (Number.isFinite(c.netTargetLat)) {
+        c.lat += (c.netTargetLat - c.lat) * Math.min(1, dt * 7);
+        c.lane = c.lat;
+      }
+      const targetHeading = c.targetHeadingOffset || 0;
+      c.headingOffset = (c.headingOffset || 0) + (targetHeading - (c.headingOffset || 0)) * Math.min(1, dt * 8);
       this.place(c);
       c.wheelSpin -= c.speed * dt / 0.36;
       const ud = c.group.userData;

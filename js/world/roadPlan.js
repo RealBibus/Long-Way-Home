@@ -26,7 +26,8 @@ export const SECTION_TYPES = {
   broken: {
     id: 'broken', half: 3.7,
     lanesF: [1.85], lanesB: [-1.85],
-    broken: true, center: 'worn', divider: false
+    broken: true, center: 'worn', divider: false,
+    grip: 0.72, roughness: 1, speedFactor: 0.80
   },
   // совсем узкая, почти деревенская дорога: по одной полосе, без осевой
   narrow: {
@@ -38,11 +39,26 @@ export const SECTION_TYPES = {
   roadworks: {
     id: 'roadworks', half: 4.2,
     lanesF: [2.1], lanesB: [-2.1],
-    broken: false, center: 'dash', divider: false, roadworks: true
+    broken: false, center: 'dash', divider: false, roadworks: true,
+    grip: 0.90, roughness: 0.25, speedFactor: 0.94
+  },
+  // горный серпантин: узко, извилисто и с частыми барьерами
+  mountain: {
+    id: 'mountain', half: 3.6,
+    lanesF: [1.8], lanesB: [-1.8],
+    broken: false, center: 'dash', divider: false, narrow: true, mountain: true,
+    grip: 0.94, roughness: 0.12, speedFactor: 0.94
+  },
+  // грунтовая дорога: рыхлое покрытие, низкое сцепление и сильная тряска
+  gravel: {
+    id: 'gravel', half: 4.0,
+    lanesF: [2.0], lanesB: [-2.0],
+    broken: true, center: 'worn', divider: false, gravel: true,
+    grip: 0.66, roughness: 0.85, speedFactor: 0.76
   }
 };
 
-export const SECTION_IDS = ['highway', 'twoLane', 'broken', 'narrow', 'roadworks'];
+export const SECTION_IDS = ['highway', 'twoLane', 'broken', 'narrow', 'roadworks', 'mountain', 'gravel'];
 const HALF_BLEND = 38; // длительность сужения/расширения после стыка участков, м
 
 function shuffle(arr, rng) {
@@ -51,6 +67,11 @@ function shuffle(arr, rng) {
     const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
   }
   return arr;
+}
+
+function hash01(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 export function nearestLane(lanes, lat) {
@@ -77,10 +98,10 @@ export class RoadPlan {
     let typeId;
     if (!prev) {
       typeId = 'twoLane'; // старт всегда на обычной двухполосной дороге
-      this.bag = shuffle(['highway', 'broken', 'narrow', 'roadworks'], rng);
+      this.bag = shuffle(['highway', 'broken', 'narrow', 'roadworks', 'mountain', 'gravel'], rng);
     } else {
       if (!this.bag.length) {
-        this.bag = shuffle(['highway', 'twoLane', 'broken', 'narrow', 'roadworks'], rng);
+        this.bag = shuffle(['highway', 'twoLane', 'broken', 'narrow', 'roadworks', 'mountain', 'gravel'], rng);
         // не ставим два одинаковых участка подряд
         if (this.bag[this.bag.length - 1] === prev.typeId) {
           const last = this.bag.length - 1;
@@ -96,6 +117,8 @@ export class RoadPlan {
     else if (typeId === 'broken') len = 170 + rng() * 130;
     else if (typeId === 'narrow') len = 190 + rng() * 150;
     else if (typeId === 'roadworks') len = 140 + rng() * 100;
+    else if (typeId === 'mountain') len = 220 + rng() * 180;
+    else if (typeId === 'gravel') len = 180 + rng() * 140;
     else if (typeId === 'highway') len = 270 + rng() * 180;
     else len = 220 + rng() * 170;
     len = Math.max(130, Math.round(len / 4) * 4);
@@ -147,6 +170,51 @@ export class RoadPlan {
 
   isNarrow(s) {
     return !!this.sectionAt(s).type.narrow;
+  }
+
+  surfaceAt(s) {
+    return this.sectionAt(s).type;
+  }
+
+  // Ямы генерируются отдельным детерминированным потоком: визуал в чанке
+  // и физика игрока используют одни и те же координаты.
+  _hazardForCell(cell) {
+    const h = hash01(this.seed * 0.013 + cell * 17.17);
+    if (h < 0.48) return null;
+    const s = cell * 9 + 1.2 + hash01(this.seed * 0.021 + cell * 31.7) * 6.6;
+    const type = this.sectionAt(s).type;
+    if (!type.broken) return null;
+    const half = this.halfAt(s);
+    return {
+      id: cell, s,
+      lat: (hash01(this.seed * 0.037 + cell * 47.3) - 0.5) * half * 1.15,
+      rLat: 0.28 + hash01(this.seed * 0.041 + cell * 59.1) * 0.38,
+      rLong: 0.65 + hash01(this.seed * 0.053 + cell * 71.9) * 0.8,
+      strength: 0.45 + hash01(this.seed * 0.067 + cell * 83.7) * 0.55
+    };
+  }
+
+  hazardsInRange(startS, endS) {
+    const result = [];
+    const first = Math.floor(startS / 9) - 1;
+    const last = Math.floor(endS / 9) + 1;
+    for (let cell = first; cell <= last; cell++) {
+      const hazard = this._hazardForCell(cell);
+      if (hazard && hazard.s >= startS && hazard.s < endS) result.push(hazard);
+    }
+    return result;
+  }
+
+  hazardAt(s, lat) {
+    const cell = Math.floor(s / 9);
+    for (let c = cell - 1; c <= cell + 1; c++) {
+      const hazard = this._hazardForCell(c);
+      if (!hazard) continue;
+      const ds = (s - hazard.s) / hazard.rLong;
+      const dl = (lat - hazard.lat) / hazard.rLat;
+      if (ds * ds + dl * dl <= 1) return hazard;
+    }
+    return null;
   }
 
   lanesFor(dir, s) {

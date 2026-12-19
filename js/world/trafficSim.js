@@ -60,7 +60,9 @@ export class TrafficSim {
       overtakeFrom: lane,
       overtakeTimer: 0,
       cooldown: rng() * 1.2,
-      hit: 0
+      hit: 0,
+      latVelocity: 0,
+      headingOffset: 0
     };
     this.cars.push(car);
     return car;
@@ -117,10 +119,12 @@ export class TrafficSim {
       if (o.dir === c.dir) {
         if (!oLane) continue;
         const ahead = (o.s - c.s) * c.dir;
-        if (ahead > -20 && ahead < 25) return false;
+        const closing = Math.max(0, c.speed - o.speed);
+        const safeAhead = 25 + closing * 1.4;
+        if (ahead > -20 && ahead < safeAhead) return false;
       } else if (opposite) {
         const ahead = (o.s - c.s) * c.dir;
-        if (ahead > -28 && ahead < ONCOMING_CLEAR) return false;
+        if (ahead > -35 && ahead < ONCOMING_CLEAR) return false;
       }
     }
     return true;
@@ -132,7 +136,7 @@ export class TrafficSim {
       if (o === c || o.dir !== c.dir) continue;
       if (Math.abs(o.lat - lane) > 2.1 && Math.abs(o.lane - lane) > 1.6) continue;
       const ahead = (o.s - c.s) * c.dir;
-      if (ahead > -14 && ahead < 16) return false;
+      if (ahead > -20 && ahead < 22) return false;
     }
     return true;
   }
@@ -149,6 +153,8 @@ export class TrafficSim {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       const lanes = this.plan.lanesFor(c.dir, c.s);
+      const surface = this.plan.surfaceAt ? this.plan.surfaceAt(c.s) : this.plan.sectionAt(c.s).type;
+      const surfaceFactor = surface.speedFactor || 1;
       if (c.cooldown > 0) c.cooldown -= dt;
       if (c.hit > 0) c.hit -= dt;
 
@@ -162,7 +168,7 @@ export class TrafficSim {
       }
 
       // дистанция до впереди идущих в своей полосе
-      let target = c.baseSpeed;
+      let target = c.baseSpeed * surfaceFactor;
       let blockGap = Infinity, blockLead = null;
       for (let j = 0; j < cars.length; j++) {
         const o = cars[j];
@@ -198,7 +204,7 @@ export class TrafficSim {
           c.lane = cand;
           c.overtakeTimer = 0;
           c.cooldown = 6.5;
-          target = c.baseSpeed;
+          target = c.baseSpeed * surfaceFactor;
         }
       }
 
@@ -224,14 +230,21 @@ export class TrafficSim {
         }
       }
 
-      c.targetSpeed = clamp(target, 4, c.baseSpeed + 2.5);
-      c.speed += clamp(c.targetSpeed - c.speed, -11 * dt, 4.2 * dt);
+      const desiredTarget = clamp(target, 4, c.baseSpeed * surfaceFactor + 2.5);
+      c.targetSpeed += (desiredTarget - c.targetSpeed) * Math.min(1, dt * 3.5);
+      c.speed += clamp(c.targetSpeed - c.speed, -9 * dt, 3.8 * dt);
       if (c.speed < 3.5) c.speed = 3.5;
 
-      // плавное перестроение
+      // Инерционное перестроение: скорость поперечного смещения и угол
+      // корпуса меняются плавно, поэтому машина не дёргается на смене полосы.
       const dl = c.lane - c.lat;
-      const maxStep = LANE_STEP * dt;
-      c.lat += clamp(dl, -maxStep, maxStep);
+      const desiredLat = clamp(dl * 2.2, -LANE_STEP, LANE_STEP);
+      c.latVelocity += clamp(desiredLat - c.latVelocity, -7 * dt, 7 * dt);
+      const maxStep = Math.abs(dl);
+      c.lat += clamp(c.latVelocity * dt, -maxStep, maxStep);
+      if (Math.abs(dl) < 0.03) c.latVelocity *= Math.exp(-dt * 8);
+      const targetHeading = clamp(Math.atan2(c.latVelocity, Math.max(5, c.speed)), -0.42, 0.42);
+      c.headingOffset += (targetHeading - c.headingOffset) * Math.min(1, dt * 7);
       c.s += c.dir * c.speed * dt;
     }
 
@@ -245,22 +258,25 @@ export class TrafficSim {
         if (Math.abs(ds) >= CAR_LEN) continue;
         const overlapS = CAR_LEN - Math.abs(ds);
         if (a.dir === b.dir) {
-          // кто сзади по направлению движения
+          // Мягкая коррекция проникновения вместо телепортации машин.
           const ahead = ds * a.dir >= 0 ? b : a;
           const rear = ahead === a ? b : a;
-          rear.s -= rear.dir * overlapS * 0.55;
-          ahead.s += ahead.dir * overlapS * 0.45;
-          rear.speed = Math.min(rear.speed, ahead.speed);
+          const correction = Math.min(overlapS * 0.12, 0.06);
+          rear.s -= rear.dir * correction;
+          ahead.s += ahead.dir * correction;
+          rear.speed += (ahead.speed - rear.speed) * Math.min(1, dt * 5);
+          rear.latVelocity *= 0.85;
           rear.hit = 0.6;
         } else {
-          // лобовое/боковое между встречными: расталкиваем по своим правым сторонам
-          const side = overlapS * 0.5;
+          // Встречное касание гасит скорость и мягко разводит машины.
+          const side = Math.min(overlapS * 0.08, 0.04);
           a.s -= a.dir * side;
           b.s -= b.dir * side;
-          a.lat += a.dir * 0.12;
-          b.lat += b.dir * 0.12;
-          a.speed *= 0.55;
-          b.speed *= 0.55;
+          a.lat += a.dir * side * 0.35;
+          b.lat += b.dir * side * 0.35;
+          a.speed *= 1 - Math.min(0.35, dt * 2);
+          b.speed *= 1 - Math.min(0.35, dt * 2);
+          a.latVelocity *= 0.7; b.latVelocity *= 0.7;
           a.hit = 0.8; b.hit = 0.8;
         }
       }
@@ -279,6 +295,7 @@ export class TrafficSim {
       lane: Math.round(c.lat * 100) / 100,
       s: Math.round(c.s * 100) / 100,
       speed: Math.round(c.speed * 100) / 100,
+      heading: Math.round(c.headingOffset * 1000) / 1000,
       colorIdx: c.colorIdx,
       style: c.style,
       scale: Math.round(c.scale * 100) / 100

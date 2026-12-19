@@ -1,19 +1,19 @@
-// Клавиатура: газ/тормоз/руль/ручник + разовые действия (Esc, R, C, P)
+// Клавиатура с сохраняемыми привязками. Escape остаётся фиксированной клавишей паузы.
+import { SETTINGS_DEFAULTS, BINDING_ACTIONS } from '../config.js';
 
-const GAME_CODES = new Set([
-  'KeyW', 'KeyS', 'KeyA', 'KeyD',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space'
-]);
+const DRIVING_ACTIONS = new Set(['up', 'down', 'left', 'right', 'hand']);
 
 export class Input {
-  constructor({ onEscape, onReset, onCamera, onAutopilot, canPlay }) {
+  constructor({ onEscape, onReset, onCamera, onAutopilot, getBindings, canPlay }) {
     this.keys = { up: false, down: false, left: false, right: false, hand: false };
     this.onEscape = onEscape;
     this.onReset = onReset;
     this.onCamera = onCamera;
     this.onAutopilot = onAutopilot;
+    this.getBindings = getBindings || (() => SETTINGS_DEFAULTS.bindings);
     this.canPlay = canPlay;
+    this.pressed = new Map();
+    this.actionCodes = new Map();
 
     addEventListener('keydown', e => this.handleDown(e));
     addEventListener('keyup', e => this.handleUp(e));
@@ -23,35 +23,61 @@ export class Input {
     });
   }
 
+  actionForCode(code) {
+    const bindings = this.getBindings() || SETTINGS_DEFAULTS.bindings;
+    for (const action of BINDING_ACTIONS) {
+      const codes = bindings[action] || [];
+      if (codes.includes(code)) return action;
+    }
+    return null;
+  }
+
   handleDown(e) {
-    if (GAME_CODES.has(e.code)) {
+    const action = this.actionForCode(e.code);
+    if (action) {
       if (!this.canPlay()) return;
       e.preventDefault();
-      this.setKey(e.code, true);
+      if (DRIVING_ACTIONS.has(action)) {
+        this.pressed.set(e.code, action);
+        if (!this.actionCodes.has(action)) this.actionCodes.set(action, new Set());
+        this.actionCodes.get(action).add(e.code);
+        this.setKey(action, true);
+        return;
+      }
+      if (e.repeat) return;
+      if (action === 'reset' && this.onReset) this.onReset();
+      else if (action === 'camera' && this.onCamera) this.onCamera();
+      else if (action === 'autopilot' && this.onAutopilot) this.onAutopilot();
       return;
     }
     if (e.repeat) return;
     if (e.code === 'Escape') this.onEscape();
-    else if (e.code === 'KeyR' && this.canPlay()) this.onReset();
-    else if (e.code === 'KeyC' && this.canPlay()) this.onCamera();
-    else if (e.code === 'KeyP' && this.canPlay()) this.onAutopilot();
   }
 
   handleUp(e) {
-    if (GAME_CODES.has(e.code)) this.setKey(e.code, false);
+    const action = this.pressed.get(e.code) || this.actionForCode(e.code);
+    if (!action) return;
+    this.pressed.delete(e.code);
+    if (!DRIVING_ACTIONS.has(action)) return;
+    const codes = this.actionCodes.get(action);
+    if (codes) {
+      codes.delete(e.code);
+      if (codes.size) {
+        this.setKey(action, true);
+        return;
+      }
+      this.actionCodes.delete(action);
+    }
+    this.setKey(action, false);
   }
 
-  setKey(code, down) {
-    switch (code) {
-      case 'KeyW': case 'ArrowUp': this.keys.up = down; break;
-      case 'KeyS': case 'ArrowDown': this.keys.down = down; break;
-      case 'KeyA': case 'ArrowLeft': this.keys.left = down; break;
-      case 'KeyD': case 'ArrowRight': this.keys.right = down; break;
-      case 'Space': this.keys.hand = down; break;
-    }
+  setKey(action, down) {
+    if (Object.prototype.hasOwnProperty.call(this.keys, action)) this.keys[action] = down;
   }
 
   clear() {
     this.keys.up = this.keys.down = this.keys.left = this.keys.right = this.keys.hand = false;
+    this.pressed.clear();
+    this.actionCodes.clear();
   }
 }

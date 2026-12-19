@@ -1,10 +1,38 @@
 // Хранилище настроек: значения по умолчанию, валидация, localStorage.
-import { SETTINGS_KEY, SETTINGS_KEY_OLD, SETTINGS_DEFAULTS, TRAFFIC_MAX } from '../config.js';
+import { SETTINGS_KEY, SETTINGS_KEY_OLD, SETTINGS_DEFAULTS, BINDING_ACTIONS, TRAFFIC_MAX } from '../config.js';
 import { THEMES } from '../themes.js';
 import { clamp } from './utils.js';
 
+function cloneBindings(bindings) {
+  const out = {};
+  for (const action of BINDING_ACTIONS) {
+    const value = bindings && bindings[action];
+    out[action] = Array.isArray(value)
+      ? value.filter(code => typeof code === 'string' && code.length).slice(0, 4)
+      : [...SETTINGS_DEFAULTS.bindings[action]];
+  }
+  return out;
+}
+
+function sanitizeBindings(raw) {
+  const out = cloneBindings(SETTINGS_DEFAULTS.bindings);
+  if (!raw || typeof raw !== 'object') return out;
+  for (const action of BINDING_ACTIONS) {
+    const value = raw[action];
+    if (typeof value === 'string' && /^[A-Za-z0-9]+$/.test(value)) {
+      out[action] = [value];
+    } else if (Array.isArray(value)) {
+      const codes = value
+        .filter(code => typeof code === 'string' && /^[A-Za-z0-9]+$/.test(code))
+        .slice(0, 4);
+      if (codes.length) out[action] = [...new Set(codes)];
+    }
+  }
+  return out;
+}
+
 function sanitize(raw) {
-  const out = { ...SETTINGS_DEFAULTS };
+  const out = { ...SETTINGS_DEFAULTS, bindings: cloneBindings(SETTINGS_DEFAULTS.bindings) };
   if (!raw || typeof raw !== 'object') return out;
 
   const sens = Number(raw.sensitivity);
@@ -14,6 +42,7 @@ function sanitize(raw) {
   if (typeof raw.theme === 'string' && raw.theme in THEMES) out.theme = raw.theme;
   if (raw.camera === 'first' || raw.camera === 'chase') out.camera = raw.camera;
   if (typeof raw.effects === 'boolean') out.effects = raw.effects;
+  out.bindings = sanitizeBindings(raw.bindings);
 
   // миграция со старой версии настроек (snow -> effects)
   if (typeof raw.effects !== 'boolean' && typeof raw.snow === 'boolean') out.effects = raw.snow;
@@ -22,7 +51,7 @@ function sanitize(raw) {
 
 export class SettingsStore {
   constructor() {
-    this.data = { ...SETTINGS_DEFAULTS };
+    this.data = { ...SETTINGS_DEFAULTS, bindings: cloneBindings(SETTINGS_DEFAULTS.bindings) };
     this.load();
   }
 
@@ -43,7 +72,12 @@ export class SettingsStore {
   }
 
   set(key, value) {
-    this.data[key] = value;
+    this.data[key] = key === 'bindings' ? sanitizeBindings(value) : value;
+    this.save();
+  }
+
+  resetBindings() {
+    this.data.bindings = cloneBindings(SETTINGS_DEFAULTS.bindings);
     this.save();
   }
 }

@@ -40,7 +40,7 @@ export class RoadPath {
     const rng = this.rng;
     const last = this.nodes[this.nodes.length - 1];
     const type = this.plan.sectionAt(last.s).type;
-    const curveScale = type.id === 'highway' ? 0.72 : (type.id === 'narrow' ? 1.16 : 1);
+    const curveScale = type.id === 'highway' ? 0.72 : type.id === 'mountain' ? 1.28 : type.id === 'narrow' ? 1.16 : type.id === 'gravel' ? 1.08 : 1;
     let target;
     if (rng() < (type.id === 'highway' ? 0.34 : 0.22)) {
       target = 0; // прямой участок, на шоссе они встречаются чаще
@@ -59,7 +59,7 @@ export class RoadPath {
     const rng = this.rng;
     const last = this.nodes[this.nodes.length - 1];
     const type = this.plan.sectionAt(last.s).type;
-    const slopeScale = type.id === 'highway' ? 0.82 : (type.id === 'narrow' ? 1.08 : 1);
+    const slopeScale = type.id === 'highway' ? 0.82 : type.id === 'mountain' ? 1.18 : type.id === 'narrow' ? 1.08 : 1;
     let target;
     if (rng() < 0.3) {
       target = 0; // ровный участок

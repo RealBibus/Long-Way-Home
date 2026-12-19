@@ -252,18 +252,38 @@ export class Environment {
       vel[k + 1] = -(params.fall[0] + Math.random() * (params.fall[1] - params.fall[0]));
       vel[k + 2] = (Math.random() - 0.5) * params.lateral;
     }
+    const isLines = params.kind === 'rain';
+    const linePos = isLines ? new Float32Array(count * 2 * 3) : null;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({
-      color: params.color, size: params.size, map: flakeTex,
-      transparent: true, opacity: params.opacity, depthWrite: false,
-      blending: params.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      sizeAttenuation: true, fog: false
-    });
-    const points = new THREE.Points(geo, mat);
+    geo.setAttribute('position', new THREE.BufferAttribute(isLines ? linePos : pos, 3));
+    const mat = isLines
+      ? new THREE.LineBasicMaterial({ color: params.color, transparent: true, opacity: params.opacity, depthWrite: false, fog: false })
+      : new THREE.PointsMaterial({
+        color: params.color, size: params.size, map: flakeTex,
+        transparent: true, opacity: params.opacity, depthWrite: false,
+        blending: params.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        sizeAttenuation: true, fog: false
+      });
+    const points = isLines ? new THREE.LineSegments(geo, mat) : new THREE.Points(geo, mat);
     points.frustumCulled = false;
     this.scene.add(points);
-    this.particles = { points, geo, mat, pos, vel, count, params, box, top };
+    this.particles = { points, geo, mat, pos, vel, count, params, box, top, isLines, linePos };
+    if (isLines) this.updateParticleLines(this.particles);
+  }
+
+  updateParticleLines(P) {
+    if (!P.isLines) return;
+    const p = P.pos, v = P.vel, out = P.linePos;
+    const length = P.params.lineLength || 1.1;
+    for (let i = 0; i < P.count; i++) {
+      const k = i * 3, j = i * 6;
+      const speed = Math.hypot(v[k], v[k + 1], v[k + 2]) || 1;
+      out[j] = p[k]; out[j + 1] = p[k + 1]; out[j + 2] = p[k + 2];
+      out[j + 3] = p[k] - v[k] / speed * length;
+      out[j + 4] = p[k + 1] - v[k + 1] / speed * length;
+      out[j + 5] = p[k + 2] - v[k + 2] / speed * length;
+    }
+    P.geo.attributes.position.needsUpdate = true;
   }
 
   updateParticles(dt, time, camPos, enabled) {
@@ -297,7 +317,40 @@ export class Environment {
         p[k + 1] = camPos.y + Math.random() * 6 - 3;
       }
     }
-    P.geo.attributes.position.needsUpdate = true;
+    if (P.isLines) this.updateParticleLines(P);
+    else P.geo.attributes.position.needsUpdate = true;
+  }
+
+  updateWeather(dt) {
+    const theme = this.theme;
+    if (!theme) return;
+    if (!theme.lightning) {
+      this.lightningFlash = 0;
+      this.sun.intensity = theme.sun.intensity;
+      this.hemi.intensity = theme.hemi.intensity;
+      this.ambient.intensity = theme.ambient.intensity;
+      return;
+    }
+    if (this.lightningTimer === undefined) this.lightningTimer = 2 + Math.random() * 4;
+    if (this.lightningFlash === undefined) this.lightningFlash = 0;
+    if (dt <= 0) {
+      this.sun.intensity = theme.sun.intensity;
+      this.hemi.intensity = theme.hemi.intensity;
+      this.ambient.intensity = theme.ambient.intensity;
+      return;
+    }
+    if (dt > 0) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningFlash = 0.22;
+        this.lightningTimer = 4 + Math.random() * 7;
+      }
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt);
+    }
+    const flash = this.lightningFlash > 0 ? Math.sin(this.lightningFlash / 0.22 * Math.PI) : 0;
+    this.sun.intensity = theme.sun.intensity + flash * 4;
+    this.hemi.intensity = theme.hemi.intensity + flash * 1.2;
+    this.ambient.intensity = theme.ambient.intensity + flash * 0.5;
   }
 
   /* ================== свет и фонари ================== */

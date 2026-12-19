@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PLAYER, ROAD } from '../config.js';
 import { buildCar, PLAYER_COLOR, setCarPaintColor } from './carModel.js';
-import { clamp, moveToward, angleDiff } from '../core/utils.js';
+import { clamp, moveToward, angleDiff, smoothstep } from '../core/utils.js';
 import { terrainRel } from '../world/terrain.js';
 
 const BODY_PIVOT_Y = 0.45; // высота центра крена кузова (ось подвески)
@@ -27,6 +27,7 @@ export class Player {
     this.invuln = 0; this.wobble = 0;
     this.startS = 0; this.dist = 0; this.time = 0;
     this.offroad = false;
+    this.roadShake = 0; this.lastHazardId = null; this.surface = null;
     this.roll = 0; this.pitch = 0; this.heave = 0;
     this.groundPitch = 0;
     this.color = PLAYER_COLOR;
@@ -45,7 +46,15 @@ export class Player {
     if (latAbs > half) {
       return rp.cy + terrainRel(theme, rp.s, Math.sign(rp.lat) || 1, latAbs - half);
     }
-    return rp.cy + 0.02;
+    const hazard = road.plan && road.plan.hazardAt ? road.plan.hazardAt(rp.s, rp.lat) : null;
+    let dip = 0;
+    if (hazard) {
+      const ds = (rp.s - hazard.s) / hazard.rLong;
+      const dl = (rp.lat - hazard.lat) / hazard.rLat;
+      const distance = Math.sqrt(ds * ds + dl * dl);
+      dip = hazard.strength * 0.08 * (1 - smoothstep(0.35, 1, distance));
+    }
+    return rp.cy + 0.02 - dip;
   }
 
   spawn(road, baseS) {
@@ -75,6 +84,9 @@ export class Player {
     this.dist = 0;
     this.time = 0;
     this.offroad = false;
+    this.roadShake = 0;
+    this.lastHazardId = null;
+    this.surface = null;
     this.roadPoint = road.locateOnRoad(this.x, this.z, this.hintIdx);
     this.group.visible = true;
     this.updateMesh(0.016, 0);
@@ -94,6 +106,8 @@ export class Player {
     this.a = f.a;
     this.steer = 0;
     this.wobble = 0;
+    this.roadShake = 0;
+    this.lastHazardId = null;
     this.speed = clamp(this.speed, 8, 14);
     this.invuln = 1.2;
     this.roadPoint = road.locateOnRoad(this.x, this.z, this.hintIdx);
@@ -140,25 +154,32 @@ export class Player {
     const p = this;
     const prevSpeed = p.speed;
 
-    const throttle = keys.up && !ctx.fuelEmpty, brake = keys.down, hand = keys.hand;
+    const throttle = keys.up, brake = keys.down, hand = keys.hand;
     const steerIn = typeof input.steer === 'number'
       ? clamp(input.steer, -1, 1)
       : (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const absSpeed = Math.abs(p.speed);
-    // При пустом баке S тормозит, но не включает задний ход.
-    const braking = brake && (!ctx.fuelEmpty || p.speed > 0.4);
+    const surface = p.roadPoint && road.plan && road.plan.surfaceAt ? road.plan.surfaceAt(p.roadPoint.s) : null;
+    const surfaceActive = !!(surface && !p.offroad);
+    const roughness = surfaceActive ? (surface.roughness || 0) : 0;
+    p.surface = surface;
+    const shakeTarget = roughness * clamp(absSpeed / 15, 0, 1);
+    p.roadShake = (p.roadShake || 0) + (shakeTarget - (p.roadShake || 0)) * Math.min(1, dt * 5);
 
     p.steer += (steerIn - p.steer) * Math.min(1, dt * (steerIn !== 0 ? 6.5 : 8.5));
 
     let accel = 0;
     if (throttle) accel += 15 - 9 * clamp(p.speed / PLAYER.MAX_SPEED, 0, 1);
-    if (braking) {
+    if (brake) {
       if (p.speed > 0.4) accel -= 27;
       else if (p.speed > -PLAYER.REVERSE_SPEED) accel -= 8;
     }
-    if (!throttle && !braking) accel -= Math.sign(p.speed) * (0.7 + absSpeed * 0.5);
+    if (!throttle && !brake) accel -= Math.sign(p.speed) * (0.7 + absSpeed * 0.5);
     // по полю/снегу едем чуть тяжелее, но машину не останавливаем и не ограничиваем стеной
     if (p.offroad) accel -= Math.sign(p.speed) * (0.55 + absSpeed * 0.16);
+    if (surfaceActive && roughness > 0) {
+      accel -= Math.sign(p.speed) * (1.2 + absSpeed * 0.11) * roughness;
+    }
 
     // уклон вдоль курса машины
     const rp0 = p.roadPoint;
@@ -167,14 +188,21 @@ export class Player {
 
     p.speed += accel * dt;
     if (hand) p.speed = moveToward(p.speed, 0, 26 * dt);
+    const speedLimit = PLAYER.MAX_SPEED * (surfaceActive && surface.speedFactor ? surface.speedFactor : 1);
+    if (p.speed > speedLimit) p.speed = moveToward(p.speed, speedLimit, 12 * dt);
     p.speed = clamp(p.speed, -PLAYER.REVERSE_SPEED, PLAYER.MAX_SPEED);
 
     // руль: чем выше скорость — тем плавнее поворот
     const dirSign = p.speed >= 0 ? 1 : -1;
-    const grip = Math.min(1, Math.abs(p.speed) / 3.5);
+    const grip = Math.min(1, Math.abs(p.speed) / 3.5) * (surfaceActive && surface.grip ? surface.grip : 1);
     let yaw = p.steer * (0.95 / (1 + Math.abs(p.speed) * 0.042)) * grip * settings.sensitivity * dirSign;
     if (hand && Math.abs(p.speed) > 5) yaw *= 1.5;
     p.a += yaw * dt;
+    if (surfaceActive && roughness > 0) {
+      const vibration = Math.sin(p.time * 41 + p.roadPoint.s * 0.73)
+        * roughness * clamp(Math.abs(p.speed) / 18, 0, 1) * 0.035;
+      p.a += vibration * dt;
+    }
     if (Math.abs(p.wobble) > 0.01) {
       p.a += p.wobble * dt * 1.8;
       p.wobble *= Math.exp(-dt * 3.0);
@@ -189,7 +217,21 @@ export class Player {
     p.hintIdx = rp.idx;
     const half = road.plan ? road.plan.halfAt(rp.s) : ROAD.HALF;
     p.offroad = Math.abs(rp.lat) > half - 0.45;
+    p.surface = road.plan && road.plan.surfaceAt ? road.plan.surfaceAt(rp.s) : null;
     if (rp.s < 1.5 && p.speed < 0) p.speed = 0;
+
+    const hazard = !p.offroad && road.plan && road.plan.hazardAt
+      ? road.plan.hazardAt(rp.s, rp.lat)
+      : null;
+    if (hazard && p.lastHazardId !== hazard.id) {
+      p.lastHazardId = hazard.id;
+      const impact = clamp(Math.abs(p.speed) / 24, 0.15, 1) * hazard.strength;
+      if (p.speed > 0) p.speed = Math.max(0, p.speed - (1.2 + impact * 3.4));
+      p.wobble += (hazard.lat > rp.lat ? -1 : 1) * impact * 0.16;
+      p.roadShake = Math.max(p.roadShake || 0, impact);
+    } else if (!hazard) {
+      p.lastHazardId = null;
+    }
 
     // --- Опора: жёсткий замер высоты под центром и под передней/задней осью ---
     // Раньше было p.y += (groundY - p.y) * dt*9 — лаг ~0.11 с, машина
@@ -240,7 +282,8 @@ export class Player {
     p.pitch += (pitchTarget - p.pitch) * Math.min(1, dt * 5);
 
     // Лёгкая просадка кузова (heave) на резких разгонах/торможениях
-    const heaveTarget = clamp(-accelReal * 0.0008, -0.02, 0.018);
+    const heaveTarget = clamp(-accelReal * 0.0008, -0.02, 0.018)
+      + Math.sin(p.time * 47) * (p.roadShake || 0) * 0.012;
     p.heave += (heaveTarget - p.heave) * Math.min(1, dt * 6);
 
     const ud = p.group.userData;

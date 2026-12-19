@@ -115,4 +115,97 @@ export const THEMES = {
   }
 };
 
-export const THEME_ORDER = ['winter', 'sunset', 'mist'];
+// Дополнительные погодные пресеты. вложенные палитры наследуются от базовых
+// сцен, поэтому все новые темы поддерживают существующий рендерер.
+Object.assign(THEMES, {
+  rain: {
+    ...THEMES.winter,
+    id: 'rain', name: 'Дождь · Ночь', radio: 'FM 102.2 · RAIN DRIVE',
+    menuNote: 'дождь · мокрый асфальт · ночная дорога', night: 0.65,
+    sky: { top: 0x101923, mid: 0x26394a, bottom: 0x33434e },
+    fog: { color: 0x33434e, density: 0.009 },
+    exposure: 0.95,
+    hemi: { sky: 0x6d8297, ground: 0x171d22, intensity: 0.9 },
+    ambient: { color: 0x354656, intensity: 0.28 },
+    sun: { color: 0x9fb4c8, intensity: 0.65, offset: [-60, 70, -90] },
+    celestial: { ...THEMES.winter.celestial, core: 0xb8c9d8, glow: 0x637b96 },
+    stars: 0.1,
+    road: { snow: 0, roughness: 0.38, metalness: 0.22 },
+    terrain: { ...THEMES.mist.terrain, palette: [[0.12, 0.18, 0.15], [0.25, 0.31, 0.25]] },
+    tree: 'green', treeCount: 14, marksOpacity: 0.65,
+    lamps: { ...THEMES.winter.lamps, on: true, intensity: 70, glowOpacity: 0.65 },
+    particles: {
+      kind: 'rain', count: 1500, color: 0xaebfd0, size: 0.10, opacity: 0.65,
+      additive: false, box: 52, top: 42, fall: [16, 24], drift: 2.8, lateral: 1.0
+    }
+  },
+
+  storm: {
+    ...THEMES.winter,
+    id: 'storm', name: 'Гроза · Ночь', radio: 'FM 104.4 · STORM WATCH',
+    menuNote: 'гроза · ливень · плохая видимость', night: 0.9,
+    sky: { top: 0x080b12, mid: 0x171d2c, bottom: 0x252b38 },
+    fog: { color: 0x252b38, density: 0.014 },
+    exposure: 0.82,
+    hemi: { sky: 0x45536b, ground: 0x0c1016, intensity: 0.55 },
+    ambient: { color: 0x26313f, intensity: 0.20 },
+    sun: { color: 0x718099, intensity: 0.25, offset: [-60, 70, -90] },
+    celestial: { ...THEMES.winter.celestial, core: 0x71819a, glow: 0x35435c, coreOpacity: 0.35, glowOpacity: 0.15 },
+    stars: 0,
+    road: { snow: 0, roughness: 0.32, metalness: 0.25 },
+    terrain: { ...THEMES.mist.terrain, palette: [[0.07, 0.11, 0.10], [0.16, 0.20, 0.17]] },
+    tree: 'green', treeCount: 12, marksOpacity: 0.55,
+    lamps: { ...THEMES.winter.lamps, on: true, intensity: 110, glowOpacity: 0.9 },
+    lightning: true,
+    particles: {
+      kind: 'rain', count: 2200, color: 0x91a5ba, size: 0.13, opacity: 0.8,
+      additive: false, box: 58, top: 48, fall: [22, 32], drift: 5.0, lateral: 1.8
+    }
+  },
+
+  clear: {
+    ...THEMES.sunset,
+    id: 'clear', name: 'Ясно · День', radio: 'FM 99.1 · CLEAR ROAD',
+    menuNote: 'ясно · сухая дорога · дневной свет', night: 0,
+    sky: { top: 0x4f83b8, mid: 0xa9d4e8, bottom: 0xe7d6a0 },
+    fog: { color: 0xc5d9df, density: 0.0028 },
+    exposure: 1.1,
+    hemi: { sky: 0xc4e2ff, ground: 0x53613a, intensity: 1.4 },
+    ambient: { color: 0x6c7d68, intensity: 0.25 },
+    sun: { color: 0xfff0c4, intensity: 3.0, offset: [-80, 100, -120] },
+    celestial: { core: 0xfff7d6, glow: 0xffc56f, coreSize: 80, glowSize: 420, coreOpacity: 1, glowOpacity: 0.55 },
+    stars: 0,
+    road: { snow: 0, roughness: 0.58, metalness: 0.08 },
+    terrain: { ...THEMES.sunset.terrain, palette: [[0.20, 0.34, 0.12], [0.48, 0.52, 0.20]] },
+    tree: 'green', treeCount: 18, marksOpacity: 0.78,
+    lamps: { ...THEMES.sunset.lamps, on: false, intensity: 0 },
+    particles: {
+      kind: 'motes', count: 160, color: 0xfff0c0, size: 0.16, opacity: 0.35,
+      additive: true, box: 42, top: 22, fall: [0.1, 0.4], drift: 0.4, lateral: 0.2
+    }
+  },
+
+  snowDay: {
+    ...THEMES.winter,
+    id: 'snowDay', name: 'Снег · День', radio: 'FM 105.0 · SNOW DAY',
+    menuNote: 'снег · день · заснеженные поля', night: 0.05,
+    sky: { top: 0x7897b5, mid: 0xd5e2ea, bottom: 0xe8e4d8 },
+    fog: { color: 0xd5e0e5, density: 0.006 },
+    exposure: 1.08,
+    hemi: { sky: 0xe3efff, ground: 0x69717a, intensity: 1.5 },
+    ambient: { color: 0x7c8790, intensity: 0.3 },
+    sun: { color: 0xfff4df, intensity: 2.2, offset: [-50, 80, -100] },
+    celestial: { core: 0xffffff, glow: 0xd7e5f2, coreSize: 65, glowSize: 300, coreOpacity: 1, glowOpacity: 0.45 },
+    stars: 0,
+    road: { snow: 1, roughness: 0.78, metalness: 0.04 },
+    terrain: { ...THEMES.winter.terrain, palette: [[0.62, 0.70, 0.80], [0.82, 0.86, 0.90]] },
+    tree: 'snowy', treeCount: 14, marksOpacity: 0.68,
+    lamps: { ...THEMES.winter.lamps, on: false, intensity: 0, glowOpacity: 0.15 },
+    particles: {
+      kind: 'snow', count: 1200, color: 0xf0f5fb, size: 0.24, opacity: 0.75,
+      additive: false, box: 56, top: 44, fall: [2.0, 4.2], drift: 1.5, lateral: 0.7
+    }
+  }
+});
+
+export const THEME_ORDER = ['winter', 'sunset', 'mist', 'rain', 'storm', 'clear', 'snowDay'];

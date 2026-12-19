@@ -3,12 +3,24 @@
 export const SETTINGS_KEY = 'lwh.settings.v4';
 export const SETTINGS_KEY_OLD = 'lwh.settings.v3';
 
+export const BINDING_ACTIONS = ['up', 'down', 'left', 'right', 'hand', 'camera', 'reset', 'autopilot'];
+
 export const SETTINGS_DEFAULTS = {
   sensitivity: 1,
   traffic: 'mid',          // low | mid | high (в онлайне выбирает только хост)
   effects: true,           // частицы в воздухе (снег / пыльца / морось)
-  theme: 'winter',         // id сцены из themes.js (в онлайне выбирает только хост)
-  camera: 'chase'          // chase | first
+  theme: 'winter',         // id сцены и погоды из themes.js (в онлайне выбирает только хост)
+  camera: 'chase',         // chase | first
+  bindings: {              // массивы сохраняют альтернативные клавиши по умолчанию
+    up: ['KeyW', 'ArrowUp'],
+    down: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'],
+    right: ['KeyD', 'ArrowRight'],
+    hand: ['Space'],
+    camera: ['KeyC'],
+    reset: ['KeyR'],
+    autopilot: ['KeyP']
+  }
 };
 
 export const TRAFFIC_MAX = { low: 7, mid: 14, high: 24 };
@@ -22,7 +34,7 @@ export const ONLINE = {
   RECONNECT_SECONDS: 15,   // сколько пытаемся переподключиться, прежде чем выйти в меню
   RECONNECT_RETRY: 1.1,    // пауза между попытками, с
   RECONNECT_TIMEOUT: 2600, // таймаут одной попытки подключения, мс
-  THEME_IDS: ['winter', 'sunset', 'mist'],
+  THEME_IDS: ['winter', 'sunset', 'mist', 'rain', 'storm', 'clear', 'snowDay'],
   TRAFFIC_KEYS: ['low', 'mid', 'high']
 };
 

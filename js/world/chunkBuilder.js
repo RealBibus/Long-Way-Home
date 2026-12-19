@@ -352,20 +352,9 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
       for (let i = 0; i < N; i++) idx.push(base, base + 1 + i, base + 2 + i);
     };
 
-    for (let j = 0; j < CHUNK_NODES; j++) {
-      const s0 = nodes[startIdx + j].s, s1 = nodes[startIdx + j + 1].s;
-      if (s1 <= startS || s0 >= endS) continue;
-      const type = typeAt((s0 + s1) * 0.5);
-      if (!type.broken) continue;
-      const h = hash01(startIdx * 3.91 + j * 6.37 + 2.4);
-      if (h < 0.34) continue;
-      const s = s0 + (s1 - s0) * (0.18 + 0.64 * hash01(j * 1.7 + ci));
-      const half = halfAt(s);
-      const lat = (hash01(j * 8.13 + ci * 2.7) - 0.5) * (half * 1.35);
-      const rLat = 0.18 + 0.3 * hash01(j * 2.9 + 4.1);
-      const rLong = 0.22 + 0.42 * hash01(j * 5.3 + 1.8);
-      addDisc(s, lat, rLat * 1.2, rLong * 1.2, POT_RIM, 0.032);
-      addDisc(s, lat, rLat, rLong, POT, 0.036);
+    for (const hazard of plan.hazardsInRange(startS, endS)) {
+      addDisc(hazard.s, hazard.lat, hazard.rLat * 1.2, hazard.rLong * 1.2, POT_RIM, 0.032);
+      addDisc(hazard.s, hazard.lat, hazard.rLat, hazard.rLong, POT, 0.036);
     }
 
     if (idx.length) {
@@ -539,7 +528,7 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
       const s = k * railSpacing;
       if (s < startS || s >= endS) continue;
       const type = typeAt(s);
-      const chance = type.id === 'narrow' ? 0.95 : type.id === 'broken' ? 0.66 : type.id === 'roadworks' ? 0.38 : 0.13;
+      const chance = type.id === 'mountain' || type.id === 'narrow' ? 0.95 : type.id === 'broken' ? 0.66 : type.id === 'gravel' ? 0.52 : type.id === 'roadworks' ? 0.38 : 0.13;
       for (const side of [-1, 1]) {
         if (hash01(k * 7.13 + side * 4.7 + seed) > chance) continue;
         rails.push(roadsideItem(s, side, 0.78));
