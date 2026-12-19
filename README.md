@@ -1,6 +1,6 @@
 Long Way Home
 
-An endless procedural driving experience: a random road that never loops, three switchable scenes, live traffic, calm driving and a minimalist interface. Since version 0.4 the game supports online drives for up to 4 players by lobby code. Since version 0.5 it has different road types (highway, two-lane road, broken road), overtaking and traffic collisions, reworked cars and cockpit, and reconnection after a connection loss.
+An endless procedural driving experience: a random road that never loops, three switchable scenes, live traffic, calm driving and a minimalist interface. Since version 0.4 the game supports online drives for up to 4 players by lobby code. Since version 0.5 it has different road types (highway, two-lane road, broken road), overtaking and traffic collisions, reworked cars and cockpit, and reconnection after a connection loss. Version 0.6 adds autopilot, seeded roadside details and roadworks, plus gas stations and a local fuel system.
 How to run the game
 
 The game is built from ES modules and runs through a local server located in the same folder. Opening index.html by double-clicking will not work: the browser will show a hint and will not start the game. Online mode also needs server.mjs; a generic static file server will not replace it.
@@ -33,8 +33,9 @@ S / Down	brake / reverse
 A D / Left Right	steering
 Space	handbrake (drift)
 C	switch view: chase view or cockpit view
+P	toggle autopilot: it follows the road, chooses a clear lane and slows down for turns and traffic. Any driving key takes back control
 Hold left mouse button and move the mouse	look around (the chase camera orbits the car, in the cockpit you turn your head). Release to return smoothly
-R	put the car back on the road
+R	put the car back on the road; with an empty fuel tank in single-player, call a tow truck with a small fuel reserve
 Esc	pause / resume / close settings or the online window
 Online drive (up to 4 players)
 
@@ -52,7 +53,7 @@ What is synchronized and who chooses what:
 
     Scene and weather, traffic density: in online mode only the lobby host chooses these, either in the lobby window or in the pause settings. The buttons of other players are disabled, with a "chosen by host" hint next to them. The choice is stored on the server and applied identically for all participants, both in the lobby and in an ongoing drive.
 
-    Road: all participants have the same random seed, so they get the same turns, climbs, road section types (highway / two-lane / broken), lamps and markings.
+    Road: all participants have the same random seed, so they get the same turns, climbs, road section types (highway / two-lane / broken / narrow / roadworks), lamps, roadside details and markings. Gas stations are also seeded; fuel consumption is local to single-player only.
 
     Traffic: a shared list of cars calculated by the server from the same seed and the same road plan. The cars, lanes, overtakes, speed and positions are the same. Personal theme and traffic density settings do not apply in online mode; only the host's choice applies.
 
@@ -70,7 +71,11 @@ What is in the game
 
     Endless road generated from nodes with a 4 m step: smooth random turns, climbs and descents, without looping. The world is built in chunks 80 m ahead and unloaded behind. The road is generated from a seed, so in online mode it is the same for everyone.
 
-    Road variety: the route consists of alternating sections: highway (two lanes in each direction, double solid line), two-lane road (one lane in each direction, broken center line) and broken road (cracks, patches, potholes, ragged edges, worn-out patches of markings). The asphalt width changes smoothly at junctions, and markings are ribbons that follow all road bends and always lie on the asphalt.
+    Road variety: the route consists of alternating sections: highway (two lanes in each direction, double solid line), two-lane road (one lane in each direction, broken center line), broken road (cracks, patches, potholes, ragged edges, worn-out markings), narrow road and roadworks (cones and temporary markings). The asphalt width changes smoothly at junctions, and markings are ribbons that follow all road bends and always lie on the asphalt. Turns and slopes are adapted to the section type, and all roadside details are seeded.
+
+    Autopilot (P): follows the road with analog steering, selects a clear lane, brakes for traffic and reduces speed before curves. Press any driving key to take back control. The HUD shows whether it is active.
+
+    Fuel and gas stations: single-player drives consume fuel as you drive. Deterministically placed gas stations appear along the route; drive close to refuel. At an empty tank the engine cuts out, and R calls a tow truck with a small reserve so the drive cannot become a dead end. Online drives keep fuel at 100%.
 
     Three scenes (switched in settings; in online mode by the host): "Winter · Night" (snowfall, lamps, stars), "Sunset · Fields" (golden hour, autumn spruces), "Fog · Morning" (drizzle, fog, green fields).
 
@@ -112,10 +117,11 @@ js/
     textures.js             procedural canvas textures (asphalt, highlights, snowflakes, gauges, media screen)
   world/
     roadPath.js             RoadPath: centerline generation from a seed, road position lookup
-    roadPlan.js             RoadPlan: road sections (highway / two-lane / broken), width and lanes
+    roadPlan.js             RoadPlan: road sections (highway / two-lane / broken / narrow / roadworks), width and lanes
     terrain.js              terrain and ground height around the route (up to 1600 m from the axis)
     trees.js                spruce geometry (merge) for instancing
-    chunkBuilder.js         chunk assembly: asphalt (normal and broken), terrain, ribbon markings, lamps (instances), spruces
+    chunkBuilder.js         chunk assembly: asphalt, terrain, markings, lamps, guardrails, signs, roadworks and spruces
+    fuel.js                 deterministic gas stations, local fuel consumption and tow-truck rescue
     world.js                World: streaming chunk load and unload
     environment.js          Environment: sky, lights, light, lamp pool, particles, materials
     trafficSim.js           TrafficSim: pure deterministic traffic simulation (client and server): lanes, overtakes, collisions
@@ -125,8 +131,9 @@ js/
   game/
     carModel.js             procedural car models (3 bodies), player cockpit, live gauges, color change
     player.js               Player: arcade physics, fields without barriers, traffic collisions, visuals
+    autopilot.js            Autopilot: road following, lane choice, traffic clearance and speed control
     cameraRig.js            CameraRig: chase camera, cockpit view, menu camera (no shake)
     remotePlayers.js        RemotePlayers: other players' cars with interpolation
     game.js                 Game: states, HUD, settings, online UI, reconnection and main loop
 
-Data flow: Game owns the state (menu / playing / paused) and updates Player, Traffic, RemotePlayers, World, Environment and CameraRig every frame. RoadPath is the only source of route geometry; RoadPlan defines section types and width (the same on client and server), and World and ChunkBuilder only read its nodes. In online mode the server holds rooms {code, seed, theme, traffic, participants, TrafficSim}: it ticks the simulation 20 times per second, sends traffic snapshots and player positions 10 times per second, accepts theme and traffic changes only from the host, and clients only extrapolate car movement between snapshots. On connection loss the client shows a full-screen 15-second countdown and tries to reconnect to the lobby by code.
+Data flow: Game owns the state (menu / playing / paused) and updates Player, Autopilot, FuelSystem, Traffic, RemotePlayers, World, Environment and CameraRig every frame. RoadPath is the only source of route geometry; RoadPlan defines section types and width (the same on client and server), and World and ChunkBuilder only read its nodes. In online mode the server holds rooms {code, seed, theme, traffic, participants, TrafficSim}: it ticks the simulation 20 times per second, sends traffic snapshots and player positions 10 times per second, accepts theme and traffic changes only from the host, and clients only extrapolate car movement between snapshots. On connection loss the client shows a full-screen 15-second countdown and tries to reconnect to the lobby by code.

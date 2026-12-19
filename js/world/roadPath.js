@@ -39,11 +39,13 @@ export class RoadPath {
   pickTurn() {
     const rng = this.rng;
     const last = this.nodes[this.nodes.length - 1];
+    const type = this.plan.sectionAt(last.s).type;
+    const curveScale = type.id === 'highway' ? 0.72 : (type.id === 'narrow' ? 1.16 : 1);
     let target;
-    if (rng() < 0.26) {
-      target = 0; // прямой участок
+    if (rng() < (type.id === 'highway' ? 0.34 : 0.22)) {
+      target = 0; // прямой участок, на шоссе они встречаются чаще
     } else {
-      const mag = 0.0016 + rng() * 0.0070;
+      const mag = (0.0016 + rng() * 0.0070) * curveScale;
       target = (rng() < 0.5 ? -1 : 1) * mag;
     }
     // если трасса уже сильно завёрнута — тянем обратно
@@ -56,11 +58,13 @@ export class RoadPath {
   pickSlope() {
     const rng = this.rng;
     const last = this.nodes[this.nodes.length - 1];
+    const type = this.plan.sectionAt(last.s).type;
+    const slopeScale = type.id === 'highway' ? 0.82 : (type.id === 'narrow' ? 1.08 : 1);
     let target;
     if (rng() < 0.3) {
       target = 0; // ровный участок
     } else {
-      target = (rng() < 0.5 ? -1 : 1) * (0.012 + rng() * (ROAD.MAX_SLOPE - 0.012));
+      target = (rng() < 0.5 ? -1 : 1) * (0.012 + rng() * (ROAD.MAX_SLOPE - 0.012)) * slopeScale;
     }
     // не забираемся слишком высоко и не спускаемся слишком низко
     if (last.y > 20) target -= 0.03;

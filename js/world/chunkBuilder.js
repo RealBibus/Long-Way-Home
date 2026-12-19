@@ -27,7 +27,21 @@ const postCapGeo = new THREE.BoxGeometry(0.13, 0.11, 0.045);
 const postMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c4, roughness: 0.8, metalness: 0.05 });
 const postCapMat = new THREE.MeshBasicMaterial({ color: 0xe8a24a });
 
-function hash01(n) {
+// Общие геометрии случайных дорожных объектов. Они не освобождаются
+// при выгрузке чанка, как и геометрии фонарей и столбиков.
+const guardRailGeo = new THREE.BoxGeometry(0.12, 0.28, 4.6);
+const guardPostGeo = new THREE.BoxGeometry(0.12, 0.85, 0.12).translate(0, 0.425, 0);
+const guardMat = new THREE.MeshStandardMaterial({ color: 0x8b9294, roughness: 0.55, metalness: 0.65 });
+const coneGeo = new THREE.ConeGeometry(0.23, 0.68, 8).translate(0, 0.34, 0);
+const coneStripeGeo = new THREE.CylinderGeometry(0.145, 0.18, 0.12, 8).translate(0, 0.36, 0);
+const coneMat = new THREE.MeshStandardMaterial({ color: 0xe56f28, roughness: 0.75 });
+const coneStripeMat = new THREE.MeshBasicMaterial({ color: 0xf2e5c9 });
+const signPoleGeo = new THREE.CylinderGeometry(0.045, 0.06, 2.5, 6).translate(0, 1.25, 0);
+const signBoardGeo = new THREE.BoxGeometry(1.25, 0.68, 0.08);
+const signPoleMat = new THREE.MeshStandardMaterial({ color: 0x555b5c, roughness: 0.7, metalness: 0.4 });
+const signBoardMat = new THREE.MeshStandardMaterial({ color: 0xd99a45, roughness: 0.65, emissive: 0x2b1605, emissiveIntensity: 0.25 });
+
+function hash01Raw(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 }
@@ -40,6 +54,9 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
   const { CHUNK_NODES } = ROAD;
   const nodes = road.nodes;
   const plan = road.plan;
+  const seed = road.seed || 1;
+  // Все элементы обочины зависят от сида трассы, а не только от номера чанка.
+  const hash01 = n => hash01Raw(n + (seed % 100000) * 0.731);
   const startIdx = ci * CHUNK_NODES;
   const endIdx = startIdx + CHUNK_NODES;
   if (endIdx >= nodes.length) return null;
@@ -373,7 +390,7 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
     for (let k = k0; k <= k1; k++) {
       const sK = k * S;
       if (sK < startS || sK >= endS) continue;
-      const side = (k % 2 === 0) ? 1 : -1;
+      const side = hash01(k * 4.17 + seed) < 0.5 ? -1 : 1;
       const d = 2.6;
       const lat = side * (halfAt(sK) + d);
       road.frameAtS(sK, fA);
@@ -452,7 +469,7 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
         if (sK < startS || sK >= endS) continue;
         const type = typeAt(sK);
         if (type.id === 'highway') continue;
-        const side = (k % 2 === 0) ? 1 : -1;
+        const side = hash01(k * 4.17 + seed) < 0.5 ? -1 : 1;
         const d = 0.8;
         const lat = side * (halfAt(sK) + d);
         road.frameAtS(sK, fA);
@@ -485,9 +502,104 @@ export function buildChunk(ci, road, theme, mats, treeGeo) {
     }
   }
 
+  /* ---------- случайные дорожные объекты ---------- */
+  {
+    const dummy = new THREE.Object3D();
+    const addInstances = (geo, mat, items, matrixAt) => {
+      if (!items.length) return;
+      const inst = new THREE.InstancedMesh(geo, mat, items.length);
+      for (let i = 0; i < items.length; i++) {
+        matrixAt(dummy, items[i]);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.frustumCulled = false;
+      group.add(inst);
+    };
+    const roadsideItem = (s, side, d) => {
+      road.frameAtS(s, fA);
+      const lat = side * (halfAt(s) + d);
+      return {
+        x: fA.cx + fA.rx * lat,
+        y: fA.cy + terrainRel(theme, s, side, d) - 0.03,
+        z: fA.cz + fA.rz * lat,
+        a: fA.a,
+        side
+      };
+    };
+
+    // Барьеры чаще встречаются на узких и разбитых участках, но иногда
+    // появляются и на шоссе — трасса выглядит менее однообразной.
+    const rails = [];
+    const railSpacing = 18;
+    const railK0 = Math.ceil(startS / railSpacing);
+    const railK1 = Math.floor((endS - 0.001) / railSpacing);
+    for (let k = railK0; k <= railK1; k++) {
+      const s = k * railSpacing;
+      if (s < startS || s >= endS) continue;
+      const type = typeAt(s);
+      const chance = type.id === 'narrow' ? 0.95 : type.id === 'broken' ? 0.66 : type.id === 'roadworks' ? 0.38 : 0.13;
+      for (const side of [-1, 1]) {
+        if (hash01(k * 7.13 + side * 4.7 + seed) > chance) continue;
+        rails.push(roadsideItem(s, side, 0.78));
+      }
+    }
+    addInstances(guardRailGeo, guardMat, rails, (d, it) => {
+      d.position.set(it.x, it.y + 0.72, it.z);
+      d.rotation.set(0, -it.a, 0);
+    });
+    addInstances(guardPostGeo, guardMat, rails, (d, it) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, -it.a, 0);
+    });
+
+    // Конусы и временная разметка на участках roadworks.
+    const cones = [];
+    const coneSpacing = 11;
+    const coneK0 = Math.ceil(startS / coneSpacing);
+    const coneK1 = Math.floor((endS - 0.001) / coneSpacing);
+    for (let k = coneK0; k <= coneK1; k++) {
+      const s = k * coneSpacing;
+      if (s < startS || s >= endS || !typeAt(s).roadworks) continue;
+      if (hash01(k * 8.71 + seed) < 0.22) continue;
+      // Конус стоит уже на рельефе за плечом, поэтому используется его высота.
+      cones.push(roadsideItem(s, 1, 0.62));
+    }
+    addInstances(coneGeo, coneMat, cones, (d, it) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, -it.a, 0);
+    });
+    addInstances(coneStripeGeo, coneStripeMat, cones, (d, it) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, -it.a, 0);
+    });
+
+    // Редкие дорожные знаки с детерминированным шагом и боком.
+    const signs = [];
+    const signSpacing = 149;
+    const signK0 = Math.ceil(startS / signSpacing);
+    const signK1 = Math.floor((endS - 0.001) / signSpacing);
+    for (let k = signK0; k <= signK1; k++) {
+      if (hash01(k * 5.37 + seed * 0.17) < 0.43) continue;
+      const s = k * signSpacing + hash01(k * 9.11 + seed) * 72;
+      if (s < startS || s >= endS) continue;
+      const side = hash01(k * 3.91 + seed) < 0.5 ? -1 : 1;
+      signs.push(roadsideItem(s, side, 1.18));
+    }
+    addInstances(signPoleGeo, signPoleMat, signs, (d, it) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, -it.a, 0);
+    });
+    addInstances(signBoardGeo, signBoardMat, signs, (d, it) => {
+      d.position.set(it.x, it.y + 2.18, it.z);
+      d.rotation.set(0, -it.a + (it.side > 0 ? Math.PI : 0), 0);
+    });
+  }
+
   /* ---------- ели (инстансы на чанк) ---------- */
   {
-    const rng = mulberry32(ci * 9176 + 137);
+    const rng = mulberry32((ci * 9176 + seed * 31 + 137) >>> 0);
     const matsList = [];
     const dummy = new THREE.Object3D();
     const count = theme.treeCount;

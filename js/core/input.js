@@ -1,4 +1,4 @@
-// Клавиатура: газ/тормоз/руль/ручник + разовые действия (Esc, R, C)
+// Клавиатура: газ/тормоз/руль/ручник + разовые действия (Esc, R, C, P)
 
 const GAME_CODES = new Set([
   'KeyW', 'KeyS', 'KeyA', 'KeyD',
@@ -7,11 +7,12 @@ const GAME_CODES = new Set([
 ]);
 
 export class Input {
-  constructor({ onEscape, onReset, onCamera, canPlay }) {
+  constructor({ onEscape, onReset, onCamera, onAutopilot, canPlay }) {
     this.keys = { up: false, down: false, left: false, right: false, hand: false };
     this.onEscape = onEscape;
     this.onReset = onReset;
     this.onCamera = onCamera;
+    this.onAutopilot = onAutopilot;
     this.canPlay = canPlay;
 
     addEventListener('keydown', e => this.handleDown(e));
@@ -33,6 +34,7 @@ export class Input {
     if (e.code === 'Escape') this.onEscape();
     else if (e.code === 'KeyR' && this.canPlay()) this.onReset();
     else if (e.code === 'KeyC' && this.canPlay()) this.onCamera();
+    else if (e.code === 'KeyP' && this.canPlay()) this.onAutopilot();
   }
 
   handleUp(e) {

@@ -136,23 +136,27 @@ export class Player {
 
   update(dt, ctx) {
     const { input, road, theme, traffic, settings, onCrash } = ctx;
-    const keys = input.keys;
+    const keys = input.keys || input;
     const p = this;
     const prevSpeed = p.speed;
 
-    const throttle = keys.up, brake = keys.down, hand = keys.hand;
-    const steerIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const throttle = keys.up && !ctx.fuelEmpty, brake = keys.down, hand = keys.hand;
+    const steerIn = typeof input.steer === 'number'
+      ? clamp(input.steer, -1, 1)
+      : (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const absSpeed = Math.abs(p.speed);
+    // При пустом баке S тормозит, но не включает задний ход.
+    const braking = brake && (!ctx.fuelEmpty || p.speed > 0.4);
 
     p.steer += (steerIn - p.steer) * Math.min(1, dt * (steerIn !== 0 ? 6.5 : 8.5));
 
     let accel = 0;
     if (throttle) accel += 15 - 9 * clamp(p.speed / PLAYER.MAX_SPEED, 0, 1);
-    if (brake) {
+    if (braking) {
       if (p.speed > 0.4) accel -= 27;
       else if (p.speed > -PLAYER.REVERSE_SPEED) accel -= 8;
     }
-    if (!throttle && !brake) accel -= Math.sign(p.speed) * (0.7 + absSpeed * 0.5);
+    if (!throttle && !braking) accel -= Math.sign(p.speed) * (0.7 + absSpeed * 0.5);
     // по полю/снегу едем чуть тяжелее, но машину не останавливаем и не ограничиваем стеной
     if (p.offroad) accel -= Math.sign(p.speed) * (0.55 + absSpeed * 0.16);
 

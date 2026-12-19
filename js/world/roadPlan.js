@@ -33,10 +33,16 @@ export const SECTION_TYPES = {
     id: 'narrow', half: 3.3,
     lanesF: [1.65], lanesB: [-1.65],
     broken: false, center: 'none', divider: false, narrow: true
+  },
+  // временные работы: более узкая дорога, конусы и оранжевые знаки
+  roadworks: {
+    id: 'roadworks', half: 4.2,
+    lanesF: [2.1], lanesB: [-2.1],
+    broken: false, center: 'dash', divider: false, roadworks: true
   }
 };
 
-export const SECTION_IDS = ['highway', 'twoLane', 'broken', 'narrow'];
+export const SECTION_IDS = ['highway', 'twoLane', 'broken', 'narrow', 'roadworks'];
 const HALF_BLEND = 38; // длительность сужения/расширения после стыка участков, м
 
 function shuffle(arr, rng) {
@@ -71,10 +77,10 @@ export class RoadPlan {
     let typeId;
     if (!prev) {
       typeId = 'twoLane'; // старт всегда на обычной двухполосной дороге
-      this.bag = shuffle(['highway', 'broken', 'narrow'], rng);
+      this.bag = shuffle(['highway', 'broken', 'narrow', 'roadworks'], rng);
     } else {
       if (!this.bag.length) {
-        this.bag = shuffle(['highway', 'twoLane', 'broken', 'narrow'], rng);
+        this.bag = shuffle(['highway', 'twoLane', 'broken', 'narrow', 'roadworks'], rng);
         // не ставим два одинаковых участка подряд
         if (this.bag[this.bag.length - 1] === prev.typeId) {
           const last = this.bag.length - 1;
@@ -89,6 +95,7 @@ export class RoadPlan {
     if (!prev) len = 250;
     else if (typeId === 'broken') len = 170 + rng() * 130;
     else if (typeId === 'narrow') len = 190 + rng() * 150;
+    else if (typeId === 'roadworks') len = 140 + rng() * 100;
     else if (typeId === 'highway') len = 270 + rng() * 180;
     else len = 220 + rng() * 170;
     len = Math.max(130, Math.round(len / 4) * 4);

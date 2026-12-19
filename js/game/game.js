@@ -12,7 +12,9 @@ import { RoadPath } from '../world/roadPath.js';
 import { Environment } from '../world/environment.js';
 import { World } from '../world/world.js';
 import { Traffic } from '../world/traffic.js';
+import { FuelSystem } from '../world/fuel.js';
 import { Player } from './player.js';
+import { Autopilot } from './autopilot.js';
 import { CameraRig } from './cameraRig.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { setCarNightFactor, PLAYER_COLOR } from './carModel.js';
@@ -63,6 +65,7 @@ export class Game {
     this.world = new World(this.scene, this.road, this.env.mats);
     this.traffic = new Traffic(this.scene, this.road);
     this.player = new Player(this.scene);
+    this.autopilot = new Autopilot();
     this.remote = new RemotePlayers(this.scene, this.road);
     this.rig = new CameraRig(this.camera);
     this.rig.resetAttract(ATTRACT_START);
@@ -82,6 +85,11 @@ export class Game {
     this.perfAcc = 0;
     this.perfFrames = 0;
     this.theme = THEMES.winter;
+    this.fuelState = { fuel: 100, empty: false, near: false };
+    this.fuelMessage = '';
+    this.fuelMessageTimer = 0;
+    this.fuel = new FuelSystem(this.scene, this.road, (type, data) => this.onFuelEvent(type, data));
+    this.fuel.group.visible = false;
 
     // онлайн
     this.onlineOpen = false;
@@ -128,6 +136,7 @@ export class Game {
       onEscape: () => this.onEscape(),
       onReset: () => this.recoverToRoad(),
       onCamera: () => this.toggleCamera(),
+      onAutopilot: () => this.toggleAutopilot(),
       canPlay: () => this.state === STATE.PLAYING && !this.settingsOpen && !this.reconnecting
     });
 
@@ -141,6 +150,7 @@ export class Game {
     this.traffic.setMax(TRAFFIC_MAX[this.settings.traffic] || 14);
     this.traffic.fill(this.rig.attractS + 20, 6);
     this.syncSettingsUI();
+    this.updateAutopilotHud();
 
     this.show(this.ui.menu, true);
     this.show(this.ui.hud, false);
@@ -165,6 +175,10 @@ export class Game {
       hudTime: $('hudTime'),
       hudSpeed: $('hudSpeed'),
       hudRadio: $('hudRadio'),
+      hudMode: $('hudMode'),
+      hudFuelValue: $('hudFuelValue'),
+      hudFuelFill: $('hudFuelFill'),
+      hudFuelNote: $('hudFuelNote'),
       hudOnline: $('hudOnline'),
       hudHint: $('hudHint'),
       pause: $('pause'),
@@ -435,6 +449,7 @@ export class Game {
   applyTheme(themeId, initial = false) {
     const theme = THEMES[themeId] || THEMES.winter;
     this.theme = theme;
+    if (this.fuel) this.fuel.setTheme(theme);
 
     this.env.applyTheme(theme);
     setCarNightFactor(theme.night);
@@ -467,6 +482,30 @@ export class Game {
     }
   }
 
+  /* ================== Автопилот ================== */
+  setAutopilot(enabled) {
+    if (this.autopilot.enabled === enabled) return;
+    this.autopilot.toggle();
+    this.input.clear();
+    this.updateAutopilotHud();
+  }
+
+  toggleAutopilot() {
+    if (this.state !== STATE.PLAYING || this.settingsOpen || this.reconnecting) return;
+    if (!this.autopilot.enabled && this.fuelState.empty && !this.onlineActive) {
+      this.onFuelEvent('empty');
+      return;
+    }
+    this.setAutopilot(!this.autopilot.enabled);
+  }
+
+  updateAutopilotHud() {
+    const el = this.ui.hudMode;
+    if (!el) return;
+    el.textContent = this.autopilot.enabled ? 'АВТОПИЛОТ ВКЛ · P — ВЫКЛЮЧИТЬ' : 'P — АВТОПИЛОТ';
+    el.classList.toggle('on', this.autopilot.enabled);
+  }
+
   /* ================== HUD и вспышка ================== */
   updateHud(dt) {
     const ui = this.ui;
@@ -476,6 +515,7 @@ export class Game {
       this.lastKmh = kmh;
     }
 
+    this.fuelMessageTimer = Math.max(0, this.fuelMessageTimer - dt);
     this.hudClock += dt;
     if (this.hudClock < 0.1) return;
     this.hudClock = 0;
@@ -492,6 +532,19 @@ export class Game {
       ui.hudTime.textContent = tTxt;
       this.lastTimeTxt = tTxt;
     }
+
+    const fuel = this.fuelState;
+    const fuelPct = Math.round(fuel.fuel);
+    ui.hudFuelValue.textContent = fuelPct + '%';
+    ui.hudFuelFill.style.width = fuelPct + '%';
+    ui.hudFuelFill.style.background = fuel.empty ? '#d66b4d' : (fuelPct < 25 ? '#d99a52' : '#c8a060');
+    let fuelNote = 'ЗАПРАВКИ НА ТРАССЕ';
+    if (this.onlineActive) fuelNote = 'ОНЛАЙН · БЕЗ РАСХОДА ТОПЛИВА';
+    else if (fuel.empty) fuelNote = 'БАК ПУСТ · R — ЭВАКУАТОР';
+    else if (fuel.near) fuelNote = 'ЗАПРАВКА РЯДОМ';
+    if (this.fuelMessageTimer > 0 && this.fuelMessage) fuelNote = this.fuelMessage;
+    ui.hudFuelNote.textContent = fuelNote;
+    ui.hudFuelNote.classList.toggle('alert', fuel.empty || this.fuelMessageTimer > 0);
 
     // живая приборная панель (видна только в виде из салона)
     if (this.settings.camera === 'first') {
@@ -521,6 +574,11 @@ export class Game {
   startDriving(baseS) {
     baseS = Math.max(40, baseS);
 
+    this.fuel.reset(this.road.seed);
+    this.fuel.group.visible = true;
+    this.fuelState = { fuel: this.fuel.fuel, empty: false, near: false };
+    this.fuelMessage = '';
+    this.fuelMessageTimer = 0;
     this.player.spawn(this.road, baseS);
     if (!this.onlineActive) {
       this.traffic.setOnline(false);
@@ -529,6 +587,8 @@ export class Game {
     }
     this.world.ensure(this.player.roadPoint.s);
 
+    this.autopilot.reset();
+    this.updateAutopilotHud();
     this.input.clear();
     this.blurActive();
 
@@ -635,6 +695,9 @@ export class Game {
     this.updateOnlineHud();
 
     this.state = STATE.MENU;
+    this.fuel.group.visible = false;
+    this.autopilot.reset();
+    this.updateAutopilotHud();
     this.input.clear();
     this.blurActive();
     this.settingsOpen = false;
@@ -660,8 +723,27 @@ export class Game {
     this.rig.updateAttract(0.001, this.elapsed, this.road);
   }
 
+  onFuelEvent(type) {
+    if (type === 'refuel') {
+      this.fuelMessage = 'ЗАПРАВКА · БАК ПОПОЛНЕН';
+      this.fuelMessageTimer = 2.8;
+    } else if (type === 'empty') {
+      this.fuelMessage = 'БАК ПУСТ · R — ЭВАКУАТОР';
+      this.fuelMessageTimer = 4;
+    } else if (type === 'rescue') {
+      this.fuelMessage = 'ЭВАКУАТОР · МИНИМАЛЬНЫЙ ЗАПАС ТОПЛИВА';
+      this.fuelMessageTimer = 3;
+    }
+  }
+
   recoverToRoad() {
     if (this.state !== STATE.PLAYING || this.settingsOpen || this.reconnecting) return;
+    if (this.fuelState.empty && !this.onlineActive) {
+      this.fuel.rescue();
+      this.onFuelEvent('rescue');
+      this.fuelState.fuel = this.fuel.fuel;
+      this.fuelState.empty = false;
+    }
     this.player.recover(this.road);
   }
 
@@ -1276,8 +1358,21 @@ export class Game {
       const focusS = this.player.roadPoint ? this.player.roadPoint.s : this.player.startS;
       this.world.ensure(focusS);
 
+      // Любое ручное управление сразу возвращает контроль водителю.
+      const manual = this.input.keys;
+      if (this.autopilot.enabled && (manual.up || manual.down || manual.left || manual.right || manual.hand)) {
+        this.setAutopilot(false);
+      }
+      const fuelState = this.fuel.update(dt, this.player, focusS, !this.onlineActive);
+      this.fuelState = fuelState;
+      if (fuelState.empty && !this.onlineActive && this.autopilot.enabled) this.setAutopilot(false);
+      const drivingInput = this.autopilot.enabled
+        ? this.autopilot.update(this.player, this.road, this.traffic, dt)
+        : this.input;
+
       this.player.update(dt, {
-        input: this.input,
+        input: drivingInput,
+        fuelEmpty: fuelState.empty && !this.onlineActive,
         road: this.road,
         theme: this.theme,
         traffic: this.traffic,
