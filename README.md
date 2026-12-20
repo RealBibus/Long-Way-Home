@@ -133,4 +133,10 @@ Data flow: Game owns the state (menu / playing / paused) and updates Player, Aut
 
 ---
 
+## License
+
+Licensed under the [RealBibus Source-Available License 1.0](LICENSE). Non-commercial use requires attribution to RealBibus. Commercial use requires prior written agreement and a revenue share of 2–5%.
+
+---
+
 Maintained - bug fixes and critical patches only.
