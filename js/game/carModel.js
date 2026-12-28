@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glowTex, makeClusterTexture, makeMediaTexture } from '../core/textures.js';
 import { clamp } from '../core/utils.js';
+import { buildFromPrototype, hasPrototype, loadCarModels } from './carLoader.js';
 
 export const PLAYER_COLOR = 0xc75c2c;
 export const TRAFFIC_COLORS = [
@@ -492,9 +493,69 @@ function buildInterior(body) {
  * Машина: «перед» — в сторону -Z локальных координат.
  * userData: { body, wheels, front, paintMeshes, steeringWheel, suspension }.
  * style: 0 — седан, 1 — хэтчбек, 2 — универсал.
+ * Если для style загружена внешняя модель — используется она,
+ * иначе строится процедурная модель.
  */
-export function buildCar(color, isPlayer = false, style = 0) {
+export function buildCar(color, isPlayer = false, style = 0, preferredModel = 'auto') {
   const styleIdx = ((style % STYLES.length) + STYLES.length) % STYLES.length;
+
+  // Явный выбор модели переопределяет style
+  if (preferredModel === 'car1' && hasPrototype(0)) {
+    try {
+      const external = buildFromPrototype(0, color, isPlayer);
+      if (external) { addLightEffects(external, color, isPlayer, 0); return external; }
+    } catch (e) { console.warn('[carModel] car1 failed:', e.message); }
+  }
+  if (preferredModel === 'car2' && hasPrototype(1)) {
+    try {
+      const external = buildFromPrototype(1, color, isPlayer);
+      if (external) { addLightEffects(external, color, isPlayer, 1); return external; }
+    } catch (e) { console.warn('[carModel] car2 failed:', e.message); }
+  }
+  if (preferredModel === 'procedural') {
+    return buildProceduralCar(color, isPlayer, styleIdx);
+  }
+
+  // Auto: внешняя модель для style 0/1, процедурная для style 2
+  if (styleIdx < 2 && hasPrototype(styleIdx)) {
+    try {
+      const external = buildFromPrototype(styleIdx, color, isPlayer);
+      if (external) {
+        addLightEffects(external, color, isPlayer, styleIdx);
+        return external;
+      }
+    } catch (e) {
+      console.warn('[carModel] External model failed, using procedural:', e.message);
+    }
+  }
+
+  // Fallback: процедурная модель
+  return buildProceduralCar(color, isPlayer, styleIdx);
+}
+
+// Добавляет sprite-свечение фар/фонарей и пятно света на дорогу.
+function addLightEffects(g, color, isPlayer, styleIdx) {
+  const S = STYLES[styleIdx];
+  const body = g.userData.body;
+
+  const zF = S.zFrontBot - 0.17;
+  const zR = S.zRearBot + 0.16;
+  const hg = new THREE.Sprite(headGlowMat);
+  hg.position.set(0, 0.70, zF - 0.04);
+  hg.scale.set(isPlayer ? 2.2 : 1.7, 0.62, 1);
+  body.add(hg);
+  const tg = new THREE.Sprite(tailGlowMat);
+  tg.position.set(0, 0.70, zR + 0.05);
+  tg.scale.set(isPlayer ? 1.5 : 1.15, 0.48, 1);
+  body.add(tg);
+
+  const pool = new THREE.Mesh(lightPoolGeo, lightPoolMat);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(0, 0.05, -8.6);
+  g.add(pool);
+}
+
+function buildProceduralCar(color, isPlayer = false, styleIdx = 0) {
   const S = STYLES[styleIdx];
   const parts = getStyleParts(styleIdx);
 
@@ -567,8 +628,17 @@ export function buildCar(color, isPlayer = false, style = 0) {
 export function setCarPaintColor(group, color) {
   const ud = group.userData;
   if (!ud || !ud.paintMeshes) return;
-  const mat = paintMat(color);
-  for (const m of ud.paintMeshes) m.material = mat;
+  const c = new THREE.Color(color);
+  for (const m of ud.paintMeshes) {
+    if (!m.material) continue;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    for (const mat of mats) {
+      if (mat && mat.color && !mat.transparent) {
+        mat.color.copy(c);
+        if (mat.emissive) mat.emissive.copy(c).multiplyScalar(0.15);
+      }
+    }
+  }
 }
 
 // night: 1 — глубокая ночь, 0 — день. Гасит «свечение» кузова и фар.

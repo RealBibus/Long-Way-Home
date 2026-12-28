@@ -41,6 +41,9 @@ function sanitize(raw) {
   if (typeof raw.traffic === 'string' && raw.traffic in TRAFFIC_MAX) out.traffic = raw.traffic;
   if (typeof raw.theme === 'string' && raw.theme in THEMES) out.theme = raw.theme;
   if (raw.camera === 'first' || raw.camera === 'chase') out.camera = raw.camera;
+  if (raw.carModel === 'auto' || raw.carModel === 'procedural' || raw.carModel === 'car1' || raw.carModel === 'car2') {
+    out.carModel = raw.carModel;
+  }
   if (typeof raw.effects === 'boolean') out.effects = raw.effects;
   out.bindings = sanitizeBindings(raw.bindings);
 

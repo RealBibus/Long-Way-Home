@@ -9,8 +9,10 @@ const BODY_PIVOT_Y = 0.45; // высота центра крена кузова 
 const AXLE_HALF = 1.4;     // половина колёсной базы для замера рельефа
 
 export class Player {
-  constructor(scene) {
-    this.group = buildCar(PLAYER_COLOR, true);
+  constructor(scene, carModel = 'auto') {
+    this.scene = scene;
+    this.carModel = carModel;
+    this.group = buildCar(PLAYER_COLOR, true, 0, carModel);
     this.group.visible = false;
     scene.add(this.group);
 
@@ -31,6 +33,30 @@ export class Player {
     this.roll = 0; this.pitch = 0; this.heave = 0;
     this.groundPitch = 0;
     this.color = PLAYER_COLOR;
+  }
+
+  // Пересоздаёт машину с новой моделью (при смене настройки).
+  rebuildCar(carModel) {
+    this.carModel = carModel;
+    const oldGroup = this.group;
+    const wasVisible = oldGroup.visible;
+    const oldPos = oldGroup.position.clone();
+    const oldRot = oldGroup.rotation.clone();
+
+    this.scene.remove(oldGroup);
+
+    this.group = buildCar(this.color, true, 0, carModel);
+    this.group.position.copy(oldPos);
+    this.group.rotation.copy(oldRot);
+    this.group.visible = wasVisible;
+    this.scene.add(this.group);
+
+    // Прожектор фар
+    const spot = new THREE.SpotLight(0xffe2b0, 620, 95, 0.46, 0.7, 1.6);
+    spot.position.set(0, 1.0, -1.6);
+    spot.target.position.set(0, 0.1, -26);
+    this.group.add(spot);
+    this.group.add(spot.target);
   }
 
   setColor(color) {

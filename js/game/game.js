@@ -78,7 +78,7 @@ export class Game {
     this.env = new Environment(this.renderer, this.scene, this.camera);
     this.world = new World(this.scene, this.road, this.env.mats);
     this.traffic = new Traffic(this.scene, this.road);
-    this.player = new Player(this.scene);
+    this.player = new Player(this.scene, this.settings.carModel);
     this.autopilot = new Autopilot();
     this.remote = new RemotePlayers(this.scene, this.road);
     this.rig = new CameraRig(this.camera);
@@ -231,6 +231,7 @@ export class Game {
       btnToMenu: $('btnToMenu'),
       setTheme: $('setTheme'),
       setCamera: $('setCamera'),
+      setCarModel: $('setCarModel'),
       setSens: $('setSens'),
       setSensVal: $('setSensVal'),
       setTraffic: $('setTraffic'),
@@ -294,6 +295,10 @@ export class Game {
 
     ui.setCamera.querySelectorAll('button').forEach(btn => {
       btn.addEventListener('click', () => this.setCamera(btn.dataset.camera));
+    });
+
+    ui.setCarModel.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => this.setCarModel(btn.dataset.carmodel));
     });
 
     const toggleRow = (el, key) => {
@@ -474,6 +479,9 @@ export class Game {
     ui.setCamera.querySelectorAll('button').forEach(b => {
       b.classList.toggle('on', b.dataset.camera === s.camera);
     });
+    ui.setCarModel.querySelectorAll('button').forEach(b => {
+      b.classList.toggle('on', b.dataset.carmodel === s.carModel);
+    });
     ui.setTraffic.querySelectorAll('button').forEach(b => {
       b.classList.toggle('on', b.dataset.traffic === trafficKey);
       b.disabled = locked;
@@ -523,6 +531,15 @@ export class Game {
     this.mouseLook.reset();
     this.mouseLook.setMode(mode);
     this.rig.init = false;
+    this.syncSettingsUI();
+  }
+
+  /* ================== Модель машины ================== */
+  setCarModel(mode) {
+    if (!['auto', 'procedural', 'car1', 'car2'].includes(mode)) return;
+    if (this.settings.carModel === mode) return;
+    this.store.set('carModel', mode);
+    this.player.rebuildCar(mode);
     this.syncSettingsUI();
   }
 

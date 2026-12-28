@@ -11,6 +11,7 @@ export const SETTINGS_DEFAULTS = {
   effects: true,           // частицы в воздухе (снег / пыльца / морось)
   theme: 'winter',         // id сцены и погоды из themes.js (в онлайне выбирает только хост)
   camera: 'chase',         // chase | first
+  carModel: 'auto',        // auto | procedural | car1 | car2 — модель машины игрока
   bindings: {              // массивы сохраняют альтернативные клавиши по умолчанию
     up: ['KeyW', 'ArrowUp'],
     down: ['KeyS', 'ArrowDown'],
